@@ -65,6 +65,12 @@
     ];
   };
 
+  # nix-pc wired NIC. The wake service reads this MAC.
+  # Do not copy it into a second file.
+  nixPcWol = {
+    mac = "c8:7f:54:09:93:58";
+  };
+
   # Optional WiFi (client mode — mutually exclusive with router mode)
   enableWifi = false;
   wifiSsid = "SKYNET";

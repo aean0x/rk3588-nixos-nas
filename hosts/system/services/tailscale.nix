@@ -21,6 +21,145 @@ let
       parts = lib.splitString "." settings.network.address;
     in
     "${builtins.elemAt parts 0}.${builtins.elemAt parts 1}.${builtins.elemAt parts 2}.0/${toString settings.network.prefixLength}";
+  wakePort = 3197;
+  wakeBroadcast =
+    let
+      parts = lib.splitString "." settings.network.address;
+    in
+    if settings.network.prefixLength != 24 then
+      throw "nix-pc wake expects a /24 LAN"
+    else
+      "${builtins.elemAt parts 0}.${builtins.elemAt parts 1}.${builtins.elemAt parts 2}.255";
+  wakeScript = pkgs.writers.writePython3 "nix-pc-wol" { } ''
+    import hashlib
+    import hmac
+    import os
+    import subprocess
+    import sys
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+    ROUTE = "/wake/nix-pc"
+    LOCK = threading.Lock()
+    LAST = {"t": None}
+
+
+    def need(name):
+        value = os.environ.get(name, "")
+        if value == "":
+            print("missing", name)
+            raise SystemExit(1)
+        return value
+
+
+    def token_bytes():
+        cred = need("CREDENTIALS_DIRECTORY")
+        path = os.path.join(cred, "wol_wake_token")
+        with open(path, "rb") as handle:
+            raw = handle.read().strip()
+        if raw == b"":
+            print("wol_token_empty")
+            raise SystemExit(1)
+        return raw
+
+
+    TOKEN = token_bytes()
+    WOL_BIN = need("WOL_BIN")
+    WOL_BROADCAST = need("WOL_BROADCAST")
+    WOL_MAC = need("WOL_MAC")
+    WOL_BIND = need("WOL_BIND")
+    WOL_PORT = int(need("WOL_PORT"))
+    WOL_INTERVAL = float(need("WOL_INTERVAL"))
+
+
+    def allowed(header):
+        presented = header.encode("latin-1", "replace")
+        expected = b"Bearer " + TOKEN
+        left = hashlib.sha256(presented).digest()
+        right = hashlib.sha256(expected).digest()
+        return hmac.compare_digest(left, right)
+
+
+    def send_packet():
+        result = subprocess.run(
+            [WOL_BIN, "-i", WOL_BROADCAST, WOL_MAC],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if result.returncode != 0:
+            print("wake_failed")
+            return False
+        return True
+
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            code = args[1] if len(args) > 1 else "-"
+            path = self.path.split("?", 1)[0]
+            sys.stderr.write(
+                "wol %s %s %s\n" % (self.command, path, code)
+            )
+            del fmt
+
+        def finish_response(self, code):
+            self.send_response(code)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            if code == 429:
+                self.send_header(
+                    "Retry-After",
+                    str(int(WOL_INTERVAL)),
+                )
+            self.end_headers()
+
+        def do_POST(self):
+            if self.path != ROUTE:
+                self.finish_response(404)
+                return
+            header = self.headers.get("Authorization", "")
+            if not allowed(header):
+                self.finish_response(401)
+                return
+            now = time.monotonic()
+            with LOCK:
+                prev = LAST["t"]
+                if prev is not None and now - prev < WOL_INTERVAL:
+                    self.finish_response(429)
+                    return
+                if not send_packet():
+                    self.finish_response(500)
+                    return
+                LAST["t"] = time.monotonic()
+            self.finish_response(202)
+
+
+    def miss(self):
+        self.finish_response(404)
+
+
+    for method in (
+        "do_GET",
+        "do_PUT",
+        "do_DELETE",
+        "do_PATCH",
+        "do_HEAD",
+        "do_OPTIONS",
+    ):
+        setattr(Handler, method, miss)
+
+
+    def main():
+        server = ThreadingHTTPServer((WOL_BIND, WOL_PORT), Handler)
+        server.serve_forever()
+
+
+    if __name__ == "__main__":
+        main()
+  '';
+
 in
 {
   services.tailscale = {
@@ -129,11 +268,42 @@ in
     };
   };
 
-  # Publish the GBrain OAuth issuer on the tailnet. settings.gbrainPublicUrl
-  # is the issuer the serve advertises; these five paths are what it serves.
+  # Loopback wake endpoint. Tailscale serve publishes /wake. No Funnel.
+  # The packet goes to the LAN broadcast, so it leaves network.interface.
+  systemd.services.nix-pc-wol = {
+    description = "Loopback Wake-on-LAN endpoint for nix-pc";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "simple";
+      DynamicUser = true;
+      ExecStart = wakeScript;
+      Restart = "on-failure";
+      RestartSec = 2;
+      LoadCredential = [
+        "wol_wake_token:${config.sops.secrets.wol_wake_token.path}"
+      ];
+      NoNewPrivileges = true;
+    };
+    environment = {
+      WOL_MAC = settings.nixPcWol.mac;
+      WOL_BROADCAST = wakeBroadcast;
+      WOL_BIN = "${pkgs.wakeonlan}/bin/wakeonlan";
+      WOL_BIND = "127.0.0.1";
+      WOL_PORT = toString wakePort;
+      WOL_INTERVAL = "30";
+    };
+  };
+
+  # Publish the GBrain issuer and the nix-pc wake path on the tailnet.
+  # settings.gbrainPublicUrl is the issuer. No Funnel.
   systemd.services.gbrain-tailscale-serve = {
-    description = "Publish the GBrain issuer on Tailscale HTTPS port 8443";
-    after = [ "tailscaled.service" ];
+    description = "Publish GBrain and nix-pc wake on Tailscale HTTPS port 8443";
+    after = [
+      "tailscaled.service"
+      "nix-pc-wol.service"
+    ];
     wants = [ "tailscaled.service" ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig.Type = "oneshot";
@@ -151,6 +321,7 @@ in
       tailscale serve --bg --yes --https=8443 --set-path=/mcp http://127.0.0.1:3131/mcp
       tailscale serve --bg --yes --https=8443 --set-path=/register http://127.0.0.1:3131/register
       tailscale serve --bg --yes --https=8443 --set-path=/token http://127.0.0.1:3131/token
+      tailscale serve --bg --yes --https=8443 --set-path=/wake http://127.0.0.1:${toString wakePort}/wake
     '';
   };
 }

@@ -128,6 +128,9 @@ in
         # GBRAIN_TOKEN from these. Not in hermesEnv.
         archimedes_gbrain_client_id = { };
         archimedes_gbrain_client_secret = { };
+        # Bearer for POST /wake/nix-pc. LoadCredential on nix-pc-wol.
+        # Not in hermesEnv.
+        wol_wake_token = { };
       }
       (lib.mkIf (settings.enableRouter or false) {
         wifi_ap_password = { };
