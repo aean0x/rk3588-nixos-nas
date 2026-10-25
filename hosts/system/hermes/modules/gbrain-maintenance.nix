@@ -15,16 +15,20 @@
 # a second writer (WAL repair 2026-10-01T03:03Z). On the host the same probe is
 # correct, which is exactly why this unit belongs here and not in a cron job.
 #
-# This unit is that window: daily, stop gbrain-mcp-http, run the three commands
-# the doctor asks for as the serve's own user (same HOME, same /run/hermes.env,
-# same embedding pins), then bring it back. The restart is in an EXIT trap, and
-# the unit refuses to touch the data dir if the serve did not actually stop, so
-# a failure can neither strand the brain MCP offline nor open a second writer.
+# This unit is that window: daily, stop gbrain-mcp-http, run the
+# commands the doctor asks for as the serve's own user (same HOME,
+# same /run/hermes.env, same embedding pins), then bring it back.
+# The restart is in an EXIT trap, and the unit refuses to touch the
+# data dir if the serve did not actually stop, so a failure can
+# neither strand the brain MCP offline nor open a second writer.
 #
 #   sync_freshness        -> gbrain sync --source default
 #   links_extraction_lag  -> gbrain extract --stale
 #   extract_atoms_backlog -> gbrain dream --phase extract_atoms --drain
+#   cycle_freshness       -> gbrain dream --source default
 #
+# A source claimed before activation fences classic sync. The window
+# releases that half-state only. It does not deactivate a managed brain.
 # `dream --phase extract_atoms --drain` exits 3 when the window closed before
 # the backlog emptied: that is "run again", not a failure - the next window
 # continues it and the run stays green.
@@ -46,6 +50,7 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.util-linux
+      pkgs.python3
     ];
     text = ''
       systemctl=${config.systemd.package}/bin/systemctl
@@ -94,6 +99,7 @@ let
       # latest-stable only. Autopilot is a second PGLite writer, so this
       # window is the auto-upgrade. Exit 78 means the Nix Bun is too old;
       # the installed CLI still runs the rest of the window.
+      rc=0
       echo "gbrain-maintenance: upgrade --no-autopilot-install"
       upgrade_rc=0
       run_gbrain upgrade --no-autopilot-install || upgrade_rc=$?
@@ -102,6 +108,53 @@ let
       elif [ "$upgrade_rc" -ne 0 ]; then
         echo "gbrain-maintenance: upgrade failed rc=$upgrade_rc" >&2
         rc=1
+      fi
+
+      # Claimed, but persistence was never activated: classic sync refuses
+      # with writer_coordinator_required. Release that claim. A managed
+      # brain (enabled, or mode managed) is left alone.
+      echo "gbrain-maintenance: writer status"
+      writer_json=$(run_gbrain sources writer status --json || true)
+      release=$(printf '%s\n' "$writer_json" | python3 -c '
+import json, sys
+raw = sys.stdin.read()
+start = raw.find("{")
+if start < 0:
+    raise SystemExit(0)
+data = json.loads(raw[start:])
+if data.get("enabled") is True or data.get("mode") == "managed":
+    raise SystemExit(0)
+sources = ((data.get("onboarding") or {}).get("sources") or [])
+if any(item.get("state") == "activation_required" for item in sources):
+    print("release")
+' || true)
+      apply=
+      if [ "$release" = "release" ]; then
+        echo "gbrain-maintenance: release pre-activation claim"
+        preview=$(run_gbrain sources writer deactivate --dry-run --json || true)
+        if ! apply=$(printf '%s\n' "$preview" | python3 -c '
+import json, sys
+raw = sys.stdin.read()
+start = raw.find("{")
+if start < 0:
+    raise SystemExit(1)
+data = json.loads(raw[start:])
+if data.get("blockers"):
+    raise SystemExit(1)
+cmd = data.get("apply_command") or ""
+prefix = "gbrain "
+if not cmd.startswith(prefix):
+    raise SystemExit(1)
+print(cmd[len(prefix):])
+'); then
+          echo "gbrain-maintenance: pre-activation release is blocked" >&2
+          rc=1
+          apply=
+        fi
+      fi
+      if [ -n "$apply" ]; then
+        read -r -a apply_args <<< "$apply"
+        run_gbrain "''${apply_args[@]}" || rc=1
       fi
 
       echo "gbrain-maintenance: sync --source $source_id"
@@ -119,6 +172,8 @@ let
         echo "gbrain-maintenance: extract_atoms drain failed rc=$drain_rc" >&2
         rc=1
       fi
+      echo "gbrain-maintenance: dream --source $source_id"
+      run_gbrain dream --source "$source_id" || rc=1
 
       exit "$rc"
     '';
@@ -152,7 +207,7 @@ in
         ExecStart = "${maintenance}/bin/gbrain-maintenance";
         # The CLI resolves its brain from $HOME and the configured working dir.
         WorkingDirectory = userHome;
-        TimeoutStartSec = 3600;
+        TimeoutStartSec = 7200;
         # The same secret plane the serve runs with (/run/hermes.env).
         EnvironmentFile = map (path: "-${toString path}") agent.environmentFiles;
         # The serve's 512M cap is free while it is down; the LLM-bearing drain

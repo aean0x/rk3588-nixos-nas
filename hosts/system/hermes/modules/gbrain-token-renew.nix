@@ -11,8 +11,8 @@
 # no GBRAIN_TOKEN. hermes-pnp then copies ~/.gbrain/hermes-mcp.token
 # back when the line is missing. That file is the legacy bearer and
 # stays on disk as the rollback. The activation script below mints
-# again after that copy. A path unit restarts the agent so the
-# process does not keep the legacy value.
+# again after that copy and writes a stamp. The path unit restarts
+# the agent once. It must not mint a second bearer.
 {
   config,
   lib,
@@ -47,6 +47,22 @@ let
             stamp.unlink()
 
 
+    envp = Path(os.environ["HERMES_ENV_FILE"])
+    text = envp.read_text()
+    match = re.search(r"^GBRAIN_TOKEN=(.*)$", text, re.M)
+    old = match.group(1).strip() if match else None
+    stamp_name = os.environ.get("CHANGED_STAMP") or ""
+    stamp = Path(stamp_name) if stamp_name else None
+    skip_restart = os.environ.get("SKIP_AGENT_RESTART") == "1"
+    # The path unit woke us because activation just wrote a bearer.
+    # Restart the agent so it loads that value. A mint here would
+    # rotate it again.
+    if stamp is not None and stamp.exists() and not skip_restart:
+        drop_stamp(stamp)
+        print("restart", "pending")
+        restart_agent()
+        raise SystemExit(0)
+
     cred_dir = Path(os.environ["CREDENTIALS_DIRECTORY"])
     client_id = (cred_dir / "client_id").read_text().strip()
     client_secret = (cred_dir / "client_secret").read_text().strip()
@@ -74,13 +90,6 @@ let
         print("token_http", status, "no_access_token")
         raise SystemExit(1)
     expires = data.get("expires_in")
-    envp = Path(os.environ["HERMES_ENV_FILE"])
-    text = envp.read_text()
-    match = re.search(r"^GBRAIN_TOKEN=(.*)$", text, re.M)
-    old = match.group(1).strip() if match else None
-    stamp_name = os.environ.get("CHANGED_STAMP") or ""
-    stamp = Path(stamp_name) if stamp_name else None
-    skip_restart = os.environ.get("SKIP_AGENT_RESTART") == "1"
     if old == token:
         pending = stamp is not None and stamp.exists()
         if pending and not skip_restart:
