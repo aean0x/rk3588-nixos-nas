@@ -9,5 +9,6 @@
     curl
     sops
     iw
+    rclone
   ];
 }

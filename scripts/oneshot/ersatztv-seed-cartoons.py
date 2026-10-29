@@ -1,0 +1,1708 @@
+#!/usr/bin/env python3
+"""Seed the cartoon channel (channel 2) in ErsatzTV from cartoon-channel data.
+
+What it does
+  Two idempotent phases around the ErsatzTV SQLite database. ErsatzTV's REST API
+  has no endpoints for blocks, templates or decos, so SQLite is the only non-UI
+  write path.
+
+  The REST API is not usable on this box either: every /api/* route answers 401
+  without a credential this build accepts (the key in api-secrets.json is
+  rejected, and no WWW-Authenticate header says what it wants), and
+  /api/libraries is absent (404) in Next 0.2.2 at all. Only /,
+  /iptv/channels.m3u and /iptv/xmltv.xml are public. So:
+
+    * readiness is polled on GET <etv>/ (falling back to the M3U), 40 x 1 s;
+    * the startup scan is the library scan - after the LibraryPath rows are
+      written the unit is restarted and LibraryPath.LastScan is polled
+      read-only until both paths are newer than the phase start (30 s, 3 h);
+    * the restart is the playout rebuild trigger - nothing else resets it;
+    * the reset call stays behind an optional ETV_API_KEY environment variable
+      (sent as X-API-Key); without it the restart alone does the job.
+
+    --phase libraries  Ensures the Shows (MediaKind 2) and Other Videos
+                       (MediaKind 4) libraries have their LibraryPath row on the
+                       local media source, then starts the service and waits
+                       until both LibraryPath.LastScan values are newer than the
+                       phase start.
+    --phase schedule   Writes SmartCollections, manual rotation collections and
+                       their items, the "Cartoon Channel" group's blocks and
+                       block items, the four day templates, four decos, three
+                       deco templates, channel 2 and its playout, then restarts
+                       the service (and resets the playout when ETV_API_KEY is
+                       set).
+
+  Everything is upserted by name (or by Channel.Number / Playout.ChannelId), so
+  ids stay stable across runs and ErsatzTV keeps episode progress. Child rows
+  (CollectionItem, BlockItem, TemplateItem, DecoTemplateItem, PlayoutTemplate)
+  of seeder-owned parents are deleted and rewritten inside one transaction.
+
+What it needs
+  * A catalogue CSV (show,year,origin,category,dopamine,maturity,format_min,
+    role,wildcard,anime,query,exclude,scope,notes).
+  * cartoon_fetch.py in the same directory (its folder_name() gives the show
+    folder name the media scanner will see).
+  * Show/Episode data in the database; on an empty library every dedicated
+    block prints "WARN <block>: no content" and is left out of the templates,
+    while rotations fall back to their partner collection.
+  * Optional: ETV_API_KEY, only when a credential the build accepts exists. It
+    is sent as X-API-Key on the playout reset; without it the restart after the
+    transaction is the rebuild trigger.
+
+How to run it
+  Runs on the NAS as root, with python from nix, while nothing else writes the
+  database:
+
+    nix shell nixpkgs#python3 --command \\
+      python3 /var/lib/cartoon-channel/ersatztv-seed-cartoons.py \\
+        --phase libraries \\
+        --catalogue /var/lib/cartoon-channel/catalogue.csv
+
+    nix shell nixpkgs#python3 --command \\
+      python3 /var/lib/cartoon-channel/ersatztv-seed-cartoons.py \\
+        --phase schedule \\
+        --catalogue /var/lib/cartoon-channel/catalogue.csv
+
+  Workstation dry run (no controllable unit: no service control, no HTTP, just
+  the SQLite work, on a copy of the live database):
+
+    cp /var/lib/ersatztv/ersatztv.sqlite3 /tmp/seedtest.sqlite3
+    nix shell nixpkgs#python3 --command \\
+      python3 scripts/oneshot/ersatztv-seed-cartoons.py \\
+        --phase schedule --db /tmp/seedtest.sqlite3 \\
+        --catalogue hosts/system/containers/ersatztv/cartoon-channel/catalogue.csv
+
+  Both phases copy the database to <db>.bak-<YYYYmmddHHMMSS> before writing and
+  print that path. Archived under scripts/oneshot/ (not part of deploy).
+
+Pasted live DDL - the exact `sqlite3 <db> ".schema <Table>"` output from the NAS
+database (ErsatzTV with the legacy Next engine) for every table this script
+writes. Insert column lists below match it exactly.
+
+# CREATE TABLE IF NOT EXISTS "CollectionItem" (
+#     "CollectionId" INTEGER NOT NULL,
+#     "MediaItemId" INTEGER NOT NULL, "CustomIndex" INTEGER NULL,
+#     CONSTRAINT "PK_CollectionItem" PRIMARY KEY ("CollectionId", "MediaItemId"),
+#     CONSTRAINT "FK_CollectionItem_Collection_CollectionId" FOREIGN KEY ("CollectionId") REFERENCES "Collection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_CollectionItem_MediaItem_MediaItemId" FOREIGN KEY ("MediaItemId") REFERENCES "MediaItem" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_CollectionItem_MediaItemId" ON "CollectionItem" ("MediaItemId");
+# 
+# CREATE TABLE IF NOT EXISTS "SmartCollection" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_SmartCollection" PRIMARY KEY AUTOINCREMENT,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     "Query" TEXT NULL
+# );
+# CREATE UNIQUE INDEX "IX_SmartCollection_Name" ON "SmartCollection" ("Name");
+# 
+# CREATE TABLE IF NOT EXISTS "Collection" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_Collection" PRIMARY KEY AUTOINCREMENT,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     "UseCustomPlaybackOrder" INTEGER NOT NULL
+# );
+# CREATE UNIQUE INDEX "IX_Collection_Name" ON "Collection" ("Name");
+# 
+# CREATE TABLE IF NOT EXISTS "BlockItem" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_BlockItem" PRIMARY KEY AUTOINCREMENT,
+#     "Index" INTEGER NOT NULL,
+#     "BlockId" INTEGER NOT NULL,
+#     "CollectionType" INTEGER NOT NULL,
+#     "CollectionId" INTEGER NULL,
+#     "MediaItemId" INTEGER NULL,
+#     "MultiCollectionId" INTEGER NULL,
+#     "SmartCollectionId" INTEGER NULL,
+#     "PlaybackOrder" INTEGER NOT NULL, "IncludeInProgramGuide" INTEGER NOT NULL DEFAULT 0, "DisableWatermarks" INTEGER NOT NULL DEFAULT 0, "SearchQuery" TEXT NULL, "SearchTitle" TEXT NULL,
+#     CONSTRAINT "FK_BlockItem_Block_BlockId" FOREIGN KEY ("BlockId") REFERENCES "Block" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_BlockItem_Collection_CollectionId" FOREIGN KEY ("CollectionId") REFERENCES "Collection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_BlockItem_MediaItem_MediaItemId" FOREIGN KEY ("MediaItemId") REFERENCES "MediaItem" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_BlockItem_MultiCollection_MultiCollectionId" FOREIGN KEY ("MultiCollectionId") REFERENCES "MultiCollection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_BlockItem_SmartCollection_SmartCollectionId" FOREIGN KEY ("SmartCollectionId") REFERENCES "SmartCollection" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_BlockItem_BlockId" ON "BlockItem" ("BlockId");
+# CREATE INDEX "IX_BlockItem_CollectionId" ON "BlockItem" ("CollectionId");
+# CREATE INDEX "IX_BlockItem_MediaItemId" ON "BlockItem" ("MediaItemId");
+# CREATE INDEX "IX_BlockItem_MultiCollectionId" ON "BlockItem" ("MultiCollectionId");
+# CREATE INDEX "IX_BlockItem_SmartCollectionId" ON "BlockItem" ("SmartCollectionId");
+# 
+# CREATE TABLE IF NOT EXISTS "BlockGroup" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_BlockGroup" PRIMARY KEY AUTOINCREMENT,
+#     "Name" varchar(50) COLLATE NOCASE NULL
+# );
+# CREATE UNIQUE INDEX "IX_BlockGroup_Name" ON "BlockGroup" ("Name");
+# 
+# CREATE TABLE IF NOT EXISTS "Block" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_Block" PRIMARY KEY AUTOINCREMENT,
+#     "BlockGroupId" INTEGER NOT NULL,
+#     "DateUpdated" TEXT NOT NULL,
+#     "Minutes" INTEGER NOT NULL,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     "StopScheduling" INTEGER NOT NULL,
+#     CONSTRAINT "FK_Block_BlockGroup_BlockGroupId" FOREIGN KEY ("BlockGroupId") REFERENCES "BlockGroup" ("Id") ON DELETE CASCADE
+# );
+# CREATE UNIQUE INDEX "IX_Block_BlockGroupId_Name" ON "Block" ("BlockGroupId", "Name");
+# 
+# CREATE TABLE IF NOT EXISTS "TemplateItem" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_TemplateItem" PRIMARY KEY AUTOINCREMENT,
+#     "TemplateId" INTEGER NOT NULL,
+#     "BlockId" INTEGER NOT NULL,
+#     "StartTime" TEXT NOT NULL,
+#     CONSTRAINT "FK_TemplateItem_Block_BlockId" FOREIGN KEY ("BlockId") REFERENCES "Block" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_TemplateItem_Template_TemplateId" FOREIGN KEY ("TemplateId") REFERENCES "Template" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_TemplateItem_BlockId" ON "TemplateItem" ("BlockId");
+# CREATE INDEX "IX_TemplateItem_TemplateId" ON "TemplateItem" ("TemplateId");
+# 
+# CREATE TABLE IF NOT EXISTS "TemplateGroup" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_TemplateGroup" PRIMARY KEY AUTOINCREMENT,
+#     "Name" varchar(50) COLLATE NOCASE NULL
+# );
+# CREATE UNIQUE INDEX "IX_TemplateGroup_Name" ON "TemplateGroup" ("Name");
+# 
+# CREATE TABLE IF NOT EXISTS "Template" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_Template" PRIMARY KEY AUTOINCREMENT,
+#     "DateUpdated" TEXT NOT NULL,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     "TemplateGroupId" INTEGER NOT NULL,
+#     CONSTRAINT "FK_Template_TemplateGroup_TemplateGroupId" FOREIGN KEY ("TemplateGroupId") REFERENCES "TemplateGroup" ("Id") ON DELETE CASCADE
+# );
+# CREATE UNIQUE INDEX "IX_Template_TemplateGroupId_Name" ON "Template" ("TemplateGroupId", "Name");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoTemplateItem" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_DecoTemplateItem" PRIMARY KEY AUTOINCREMENT,
+#     "DecoTemplateId" INTEGER NOT NULL,
+#     "DecoId" INTEGER NOT NULL,
+#     "StartTime" TEXT NOT NULL, "EndTime" TEXT NOT NULL DEFAULT '00:00:00',
+#     CONSTRAINT "FK_DecoTemplateItem_DecoTemplate_DecoTemplateId" FOREIGN KEY ("DecoTemplateId") REFERENCES "DecoTemplate" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoTemplateItem_Deco_DecoId" FOREIGN KEY ("DecoId") REFERENCES "Deco" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_DecoTemplateItem_DecoId" ON "DecoTemplateItem" ("DecoId");
+# CREATE INDEX "IX_DecoTemplateItem_DecoTemplateId" ON "DecoTemplateItem" ("DecoTemplateId");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoTemplateGroup" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_DecoTemplateGroup" PRIMARY KEY AUTOINCREMENT,
+#     "Name" varchar(50) COLLATE NOCASE NULL
+# );
+# CREATE UNIQUE INDEX "IX_DecoTemplateGroup_Name" ON "DecoTemplateGroup" ("Name");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoTemplate" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_DecoTemplate" PRIMARY KEY AUTOINCREMENT,
+#     "DateUpdated" TEXT NOT NULL,
+#     "DecoTemplateGroupId" INTEGER NOT NULL,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     CONSTRAINT "FK_DecoTemplate_DecoTemplateGroup_DecoTemplateGroupId" FOREIGN KEY ("DecoTemplateGroupId") REFERENCES "DecoTemplateGroup" ("Id") ON DELETE CASCADE
+# );
+# CREATE UNIQUE INDEX "IX_DecoTemplate_DecoTemplateGroupId_Name" ON "DecoTemplate" ("DecoTemplateGroupId", "Name");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoGroup" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_DecoGroup" PRIMARY KEY AUTOINCREMENT,
+#     "Name" varchar(50) COLLATE NOCASE NULL
+# );
+# CREATE UNIQUE INDEX "IX_DecoGroup_Name" ON "DecoGroup" ("Name");
+# 
+# CREATE TABLE IF NOT EXISTS "Deco" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_Deco" PRIMARY KEY AUTOINCREMENT,
+#     "BreakContentMode" INTEGER NOT NULL,
+#     "DeadAirFallbackCollectionId" INTEGER NULL,
+#     "DeadAirFallbackCollectionType" INTEGER NOT NULL,
+#     "DeadAirFallbackMediaItemId" INTEGER NULL,
+#     "DeadAirFallbackMode" INTEGER NOT NULL,
+#     "DeadAirFallbackMultiCollectionId" INTEGER NULL,
+#     "DeadAirFallbackSmartCollectionId" INTEGER NULL,
+#     "DecoGroupId" INTEGER NOT NULL,
+#     "DefaultFillerCollectionId" INTEGER NULL,
+#     "DefaultFillerCollectionType" INTEGER NOT NULL,
+#     "DefaultFillerMediaItemId" INTEGER NULL,
+#     "DefaultFillerMode" INTEGER NOT NULL,
+#     "DefaultFillerMultiCollectionId" INTEGER NULL,
+#     "DefaultFillerSmartCollectionId" INTEGER NULL,
+#     "DefaultFillerTrimToFit" INTEGER NOT NULL,
+#     "GraphicsElementsMode" INTEGER NOT NULL,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     "UseGraphicsElementsDuringFiller" INTEGER NOT NULL,
+#     "UseWatermarkDuringFiller" INTEGER NOT NULL,
+#     "WatermarkMode" INTEGER NOT NULL,
+#     CONSTRAINT "FK_Deco_Collection_DeadAirFallbackCollectionId" FOREIGN KEY ("DeadAirFallbackCollectionId") REFERENCES "Collection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Deco_Collection_DefaultFillerCollectionId" FOREIGN KEY ("DefaultFillerCollectionId") REFERENCES "Collection" ("Id"),
+#     CONSTRAINT "FK_Deco_DecoGroup_DecoGroupId" FOREIGN KEY ("DecoGroupId") REFERENCES "DecoGroup" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Deco_MediaItem_DeadAirFallbackMediaItemId" FOREIGN KEY ("DeadAirFallbackMediaItemId") REFERENCES "MediaItem" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Deco_MediaItem_DefaultFillerMediaItemId" FOREIGN KEY ("DefaultFillerMediaItemId") REFERENCES "MediaItem" ("Id"),
+#     CONSTRAINT "FK_Deco_MultiCollection_DeadAirFallbackMultiCollectionId" FOREIGN KEY ("DeadAirFallbackMultiCollectionId") REFERENCES "MultiCollection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Deco_MultiCollection_DefaultFillerMultiCollectionId" FOREIGN KEY ("DefaultFillerMultiCollectionId") REFERENCES "MultiCollection" ("Id"),
+#     CONSTRAINT "FK_Deco_SmartCollection_DeadAirFallbackSmartCollectionId" FOREIGN KEY ("DeadAirFallbackSmartCollectionId") REFERENCES "SmartCollection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Deco_SmartCollection_DefaultFillerSmartCollectionId" FOREIGN KEY ("DefaultFillerSmartCollectionId") REFERENCES "SmartCollection" ("Id")
+# );
+# CREATE INDEX "IX_Deco_DeadAirFallbackCollectionId" ON "Deco" ("DeadAirFallbackCollectionId");
+# CREATE INDEX "IX_Deco_DeadAirFallbackMediaItemId" ON "Deco" ("DeadAirFallbackMediaItemId");
+# CREATE INDEX "IX_Deco_DeadAirFallbackMultiCollectionId" ON "Deco" ("DeadAirFallbackMultiCollectionId");
+# CREATE INDEX "IX_Deco_DeadAirFallbackSmartCollectionId" ON "Deco" ("DeadAirFallbackSmartCollectionId");
+# CREATE UNIQUE INDEX "IX_Deco_DecoGroupId_Name" ON "Deco" ("DecoGroupId", "Name");
+# CREATE INDEX "IX_Deco_DefaultFillerCollectionId" ON "Deco" ("DefaultFillerCollectionId");
+# CREATE INDEX "IX_Deco_DefaultFillerMediaItemId" ON "Deco" ("DefaultFillerMediaItemId");
+# CREATE INDEX "IX_Deco_DefaultFillerMultiCollectionId" ON "Deco" ("DefaultFillerMultiCollectionId");
+# CREATE INDEX "IX_Deco_DefaultFillerSmartCollectionId" ON "Deco" ("DefaultFillerSmartCollectionId");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoWatermark" (
+#     "DecoId" INTEGER NOT NULL,
+#     "WatermarkId" INTEGER NOT NULL,
+#     CONSTRAINT "PK_DecoWatermark" PRIMARY KEY ("DecoId", "WatermarkId"),
+#     CONSTRAINT "FK_DecoWatermark_ChannelWatermark_WatermarkId" FOREIGN KEY ("WatermarkId") REFERENCES "ChannelWatermark" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoWatermark_Deco_DecoId" FOREIGN KEY ("DecoId") REFERENCES "Deco" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_DecoWatermark_WatermarkId" ON "DecoWatermark" ("WatermarkId");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoGraphicsElement" (
+#     "DecoId" INTEGER NOT NULL,
+#     "GraphicsElementId" INTEGER NOT NULL,
+#     CONSTRAINT "PK_DecoGraphicsElement" PRIMARY KEY ("DecoId", "GraphicsElementId"),
+#     CONSTRAINT "FK_DecoGraphicsElement_Deco_DecoId" FOREIGN KEY ("DecoId") REFERENCES "Deco" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoGraphicsElement_GraphicsElement_GraphicsElementId" FOREIGN KEY ("GraphicsElementId") REFERENCES "GraphicsElement" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_DecoGraphicsElement_GraphicsElementId" ON "DecoGraphicsElement" ("GraphicsElementId");
+# 
+# CREATE TABLE IF NOT EXISTS "DecoBreakContent" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_DecoBreakContent" PRIMARY KEY AUTOINCREMENT,
+#     "DecoId" INTEGER NOT NULL,
+#     "CollectionType" INTEGER NOT NULL,
+#     "CollectionId" INTEGER NULL,
+#     "MediaItemId" INTEGER NULL,
+#     "MultiCollectionId" INTEGER NULL,
+#     "SmartCollectionId" INTEGER NULL,
+#     "PlaylistId" INTEGER NULL,
+#     "Placement" INTEGER NOT NULL,
+#     CONSTRAINT "FK_DecoBreakContent_Collection_CollectionId" FOREIGN KEY ("CollectionId") REFERENCES "Collection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoBreakContent_Deco_DecoId" FOREIGN KEY ("DecoId") REFERENCES "Deco" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoBreakContent_MediaItem_MediaItemId" FOREIGN KEY ("MediaItemId") REFERENCES "MediaItem" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoBreakContent_MultiCollection_MultiCollectionId" FOREIGN KEY ("MultiCollectionId") REFERENCES "MultiCollection" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoBreakContent_Playlist_PlaylistId" FOREIGN KEY ("PlaylistId") REFERENCES "Playlist" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_DecoBreakContent_SmartCollection_SmartCollectionId" FOREIGN KEY ("SmartCollectionId") REFERENCES "SmartCollection" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_DecoBreakContent_CollectionId" ON "DecoBreakContent" ("CollectionId");
+# CREATE INDEX "IX_DecoBreakContent_DecoId" ON "DecoBreakContent" ("DecoId");
+# CREATE INDEX "IX_DecoBreakContent_MediaItemId" ON "DecoBreakContent" ("MediaItemId");
+# CREATE INDEX "IX_DecoBreakContent_MultiCollectionId" ON "DecoBreakContent" ("MultiCollectionId");
+# CREATE INDEX "IX_DecoBreakContent_PlaylistId" ON "DecoBreakContent" ("PlaylistId");
+# CREATE INDEX "IX_DecoBreakContent_SmartCollectionId" ON "DecoBreakContent" ("SmartCollectionId");
+# 
+# CREATE TABLE IF NOT EXISTS "Channel" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_Channel" PRIMARY KEY AUTOINCREMENT,
+#     "Categories" TEXT NULL,
+#     "FFmpegProfileId" INTEGER NOT NULL,
+#     "FallbackFillerId" INTEGER NULL,
+#     "Group" TEXT NOT NULL DEFAULT 'ErsatzTV',
+#     "IdleBehavior" INTEGER NOT NULL,
+#     "IsEnabled" INTEGER NOT NULL DEFAULT 1,
+#     "MirrorSourceChannelId" INTEGER NULL,
+#     "MusicVideoCreditsMode" INTEGER NOT NULL,
+#     "MusicVideoCreditsTemplate" TEXT NULL,
+#     "Name" varchar(50) COLLATE NOCASE NULL,
+#     "Number" TEXT NULL,
+#     "PlayoutMode" INTEGER NOT NULL,
+#     "PlayoutOffset" TEXT NULL,
+#     "PlayoutSource" INTEGER NOT NULL,
+#     "PreferredAudioLanguageCode" TEXT NULL,
+#     "PreferredAudioTitle" TEXT NULL,
+#     "PreferredSubtitleLanguageCode" TEXT NULL,
+#     "ShowInEpg" INTEGER NOT NULL DEFAULT 1,
+#     "SongVideoMode" INTEGER NOT NULL,
+#     "SortNumber" REAL NOT NULL,
+#     "StreamSelector" TEXT NULL,
+#     "StreamSelectorMode" INTEGER NOT NULL,
+#     "StreamingMode" INTEGER NOT NULL,
+#     "SubtitleMode" INTEGER NOT NULL,
+#     "TranscodeMode" INTEGER NOT NULL,
+#     "UniqueId" TEXT NOT NULL,
+#     "WatermarkId" INTEGER NULL, "SlugSeconds" REAL NULL, "StreamingEngine" INTEGER NOT NULL DEFAULT 0, "NextEngineTextSubtitleMode" INTEGER NOT NULL DEFAULT 0,
+#     CONSTRAINT "FK_Channel_ChannelWatermark_WatermarkId" FOREIGN KEY ("WatermarkId") REFERENCES "ChannelWatermark" ("Id") ON DELETE SET NULL,
+#     CONSTRAINT "FK_Channel_Channel_MirrorSourceChannelId" FOREIGN KEY ("MirrorSourceChannelId") REFERENCES "Channel" ("Id") ON DELETE SET NULL,
+#     CONSTRAINT "FK_Channel_FFmpegProfile_FFmpegProfileId" FOREIGN KEY ("FFmpegProfileId") REFERENCES "FFmpegProfile" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Channel_FillerPreset_FallbackFillerId" FOREIGN KEY ("FallbackFillerId") REFERENCES "FillerPreset" ("Id") ON DELETE SET NULL
+# );
+# CREATE INDEX "IX_Channel_FallbackFillerId" ON "Channel" ("FallbackFillerId");
+# CREATE INDEX "IX_Channel_FFmpegProfileId" ON "Channel" ("FFmpegProfileId");
+# CREATE INDEX "IX_Channel_MirrorSourceChannelId" ON "Channel" ("MirrorSourceChannelId");
+# CREATE UNIQUE INDEX "IX_Channel_Number" ON "Channel" ("Number");
+# CREATE INDEX "IX_Channel_WatermarkId" ON "Channel" ("WatermarkId");
+# 
+# CREATE TABLE IF NOT EXISTS "Playout" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_Playout" PRIMARY KEY AUTOINCREMENT,
+#     "ChannelId" INTEGER NOT NULL,
+#     "DailyRebuildTime" TEXT NULL,
+#     "DecoId" INTEGER NULL,
+#     "OnDemandCheckpoint" TEXT NULL,
+#     "ProgramScheduleId" INTEGER NULL,
+#     "ScheduleFile" TEXT NULL,
+#     "ScheduleKind" INTEGER NOT NULL,
+#     "Seed" INTEGER NOT NULL,
+#     CONSTRAINT "FK_Playout_Channel_ChannelId" FOREIGN KEY ("ChannelId") REFERENCES "Channel" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_Playout_Deco_DecoId" FOREIGN KEY ("DecoId") REFERENCES "Deco" ("Id") ON DELETE SET NULL,
+#     CONSTRAINT "FK_Playout_ProgramSchedule_ProgramScheduleId" FOREIGN KEY ("ProgramScheduleId") REFERENCES "ProgramSchedule" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_Playout_ChannelId" ON "Playout" ("ChannelId");
+# CREATE INDEX "IX_Playout_DecoId" ON "Playout" ("DecoId");
+# CREATE INDEX "IX_Playout_ProgramScheduleId" ON "Playout" ("ProgramScheduleId");
+# 
+# CREATE TABLE IF NOT EXISTS "PlayoutTemplate" (
+#     "Id" INTEGER NOT NULL CONSTRAINT "PK_PlayoutTemplate" PRIMARY KEY AUTOINCREMENT,
+#     "DateUpdated" TEXT NOT NULL,
+#     "DaysOfMonth" TEXT NULL,
+#     "DaysOfWeek" TEXT NULL,
+#     "DecoTemplateId" INTEGER NULL,
+#     "EndDay" INTEGER NOT NULL,
+#     "EndMonth" INTEGER NOT NULL,
+#     "Index" INTEGER NOT NULL,
+#     "LimitToDateRange" INTEGER NOT NULL,
+#     "MonthsOfYear" TEXT NULL,
+#     "PlayoutId" INTEGER NOT NULL,
+#     "StartDay" INTEGER NOT NULL,
+#     "StartMonth" INTEGER NOT NULL,
+#     "TemplateId" INTEGER NOT NULL, "EndYear" INTEGER NULL, "StartYear" INTEGER NULL,
+#     CONSTRAINT "FK_PlayoutTemplate_DecoTemplate_DecoTemplateId" FOREIGN KEY ("DecoTemplateId") REFERENCES "DecoTemplate" ("Id") ON DELETE SET NULL,
+#     CONSTRAINT "FK_PlayoutTemplate_Playout_PlayoutId" FOREIGN KEY ("PlayoutId") REFERENCES "Playout" ("Id") ON DELETE CASCADE,
+#     CONSTRAINT "FK_PlayoutTemplate_Template_TemplateId" FOREIGN KEY ("TemplateId") REFERENCES "Template" ("Id") ON DELETE CASCADE
+# );
+# CREATE INDEX "IX_PlayoutTemplate_DecoTemplateId" ON "PlayoutTemplate" ("DecoTemplateId");
+# CREATE INDEX "IX_PlayoutTemplate_PlayoutId" ON "PlayoutTemplate" ("PlayoutId");
+# CREATE INDEX "IX_PlayoutTemplate_TemplateId" ON "PlayoutTemplate" ("TemplateId");
+# 
+# ______ end live schema ______
+"""
+
+import argparse
+import csv
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+from cartoon_fetch import folder_name  # noqa: E402  (needs SCRIPT_DIR on sys.path)
+
+DEFAULT_DB = "/var/lib/ersatztv/ersatztv.sqlite3"
+DEFAULT_ETV = "http://127.0.0.1:8409"
+SERVICE = "docker-ersatztv.service"
+
+GROUP_NAME = "Cartoon Channel"
+CHANNEL_NUMBER = "2"
+CHANNEL_NAME = "Cartoon Network Classic"
+CHANNEL_SOURCE_NUMBER = "10"
+FALLBACK_PROFILE_NAME = "480p x264 ultrafast (lean)"
+
+API_TRIES = 40
+API_DELAY = 1
+SCAN_POLL_SECONDS = 30
+SCAN_TIMEOUT_SECONDS = 3 * 3600
+# The library is near-static and every periodic scan costs one ffprobe per
+# file, so rely on the explicit rescan in this phase instead of a frequent
+# timer. 168 h = weekly, as a backstop only.
+SCAN_INTERVAL_HOURS = 168
+
+# Enums (ErsatzTV.Core.Domain, legacy Next engine).
+COLLECTION_TYPE_COLLECTION = 0
+COLLECTION_TYPE_TELEVISION_SHOW = 1
+COLLECTION_TYPE_SMART_COLLECTION = 5
+PLAYBACK_ORDER_SHUFFLE = 3
+PLAYBACK_ORDER_SEASON_EPISODE = 6
+DECO_MODE_INHERIT = 0
+DECO_MODE_DISABLE = 1
+DECO_MODE_OVERRIDE = 2
+PLAYOUT_SCHEDULE_KIND_BLOCK = 2
+BLOCK_STOP_SCHEDULING_AFTER_DURATION_END = 0
+LIBRARY_MEDIA_KIND_SHOWS = 2
+LIBRARY_MEDIA_KIND_OTHER_VIDEOS = 4
+
+# Library kind -> LibraryPath (relative to the container's /media bind).
+LIBRARY_PATHS = (
+    # Shows come from the TorBox mount only. The local download tree is no
+    # longer a library path: the files stay on disk, but only the cloud tree is
+    # indexed, so no show can appear twice.
+    (LIBRARY_MEDIA_KIND_SHOWS, "/media/cloud"),
+    (LIBRARY_MEDIA_KIND_OTHER_VIDEOS, "/media/library/Other Videos"),
+)
+
+SMART_COLLECTIONS = {
+    "BRK-CN": "type:other_video AND (tag:cn OR tag:musicbreaks)",
+    "BRK-TOONAMI": "type:other_video AND (tag:toonami OR tag:musicbreaks)",
+    "QUIET": "type:other_video AND tag:quiet",
+    "OFFAIR": "type:other_video AND tag:offair",
+}
+
+ROTATIONS = (
+    "R-DAWN-ACTION",
+    "R-DAWN-COMEDY",
+    "R-SHORTS",
+    "R-90S-FILLER",
+    "R-90S-ACTION",
+    "R-Y2K-FILLER",
+    "R-Y2K-ACTION",
+    "R-SATAM",
+    "R-HOT-FILLER",
+    "R-SUN-FAVS",
+)
+
+# A rotation with fewer than three available shows airs its partner instead.
+ROTATION_FALLBACK = {
+    "R-DAWN-ACTION": "R-DAWN-COMEDY",
+    "R-DAWN-COMEDY": "R-DAWN-ACTION",
+    "R-SHORTS": "R-DAWN-COMEDY",
+    "R-90S-FILLER": "R-90S-ACTION",
+    "R-90S-ACTION": "R-90S-FILLER",
+    "R-Y2K-FILLER": "R-Y2K-ACTION",
+    "R-Y2K-ACTION": "R-Y2K-FILLER",
+    "R-SATAM": "R-HOT-FILLER",
+    "R-HOT-FILLER": "R-SATAM",
+    "R-SUN-FAVS": "R-Y2K-FILLER",
+}
+
+# BlockItems per rotation collection (a 30 minute slot of 11 minute shows needs 3).
+ROTATION_ITEMS = {"R-SHORTS": 3}
+
+DEDICATED_BLOCKS = (
+    "WK-SERIAL",
+    "FRI-SERIAL",
+    "SAT-FAV",
+    "FAMILY-NIGHT",
+    "SAT-AM-1",
+    "SAT-AM-2",
+    "TOON-1",
+    "TOON-2",
+    "TOON-3",
+    "TOON-4",
+    "TOON-5",
+    "SUN-1",
+    "SUN-2",
+    "SUN-3",
+)
+
+# Block contents at launch (schedule.md section 4), copied exactly. A leading
+# "@" marks a catalogue role (the FAV-TRIAL / FAMILY-QUEUE queues expand in
+# order); every other entry is a show name.
+ALTERNATES = {
+    "WK-SERIAL": ["Code Lyoko", "Rave Master", "IGPX"],
+    "FRI-SERIAL": ["Code Lyoko", "Digimon Tamers", "Rave Master"],
+    "SAT-FAV": [f"@FAV-TRIAL-{n}" for n in range(2, 9)],
+    "FAMILY-NIGHT": [f"@FAMILY-QUEUE-{n}" for n in range(2, 7)],
+    "SAT-AM-1": ["Beyblade", "Medabots"],
+    "SAT-AM-2": ["Transformers: Armada", "Monster Rancher"],
+    "TOON-1": ["IGPX"],
+    "TOON-2": ["Rave Master"],
+    "TOON-3": ["IGPX", "Yu-Gi-Oh!"],
+    "TOON-4": ["Rave Master", "Yu-Gi-Oh!"],
+    "TOON-5": ["IGPX"],
+    "SUN-1": [],
+    "SUN-2": [],
+    "SUN-3": [],
+}
+
+# Weekly grid (schedule.md section 3): (StartTime, Block, Band). Band is the
+# dopamine range a show may have in that slot, None for an exempt slot.
+TEMPLATE_GRID = {
+    "T-WEEKDAY": [
+        ("07:00:00", "DAWN-ACTION", (1, 1)),
+        ("07:30:00", "DAWN-ACTION", (1, 1)),
+        ("08:00:00", "SHORTS", (1, 1)),
+        ("08:30:00", "DAWN-COMEDY", (1, 1)),
+        ("09:00:00", "90S-FILLER", (2, 2)),
+        ("09:30:00", "90S-FILLER", (2, 2)),
+        ("10:00:00", "Y2K-FILLER", (2, 3)),
+        ("10:30:00", "HOT-FILLER", (4, 4)),
+        ("11:00:00", "HOT-FILLER", (4, 4)),
+        ("16:30:00", "90S-ACTION", (2, 2)),
+        ("17:00:00", "Y2K-FILLER", (2, 3)),
+        ("17:30:00", "Y2K-ACTION", (3, 3)),
+        ("18:00:00", "WK-SERIAL", (4, 4)),
+        ("18:30:00", "HOT-FILLER", (4, 4)),
+        ("19:00:00", "SHORTS", (1, 1)),
+    ],
+    # Morning rows 07:00-11:00 are identical to T-WEEKDAY.
+    "T-FRIDAY": [
+        ("07:00:00", "DAWN-ACTION", (1, 1)),
+        ("07:30:00", "DAWN-ACTION", (1, 1)),
+        ("08:00:00", "SHORTS", (1, 1)),
+        ("08:30:00", "DAWN-COMEDY", (1, 1)),
+        ("09:00:00", "90S-FILLER", (2, 2)),
+        ("09:30:00", "90S-FILLER", (2, 2)),
+        ("10:00:00", "Y2K-FILLER", (2, 3)),
+        ("10:30:00", "HOT-FILLER", (4, 4)),
+        ("11:00:00", "HOT-FILLER", (4, 4)),
+        ("16:30:00", "90S-ACTION", (2, 2)),
+        ("17:00:00", "Y2K-FILLER", (2, 3)),
+        ("17:30:00", "Y2K-ACTION", (3, 3)),
+        ("18:00:00", "WK-SERIAL", (4, 4)),
+        ("18:30:00", "HOT-FILLER", (4, 4)),
+        ("19:00:00", "FRI-SERIAL", (4, 5)),
+        ("19:30:00", "FRI-SERIAL", (4, 5)),
+        ("20:00:00", "DAWN-COMEDY", (1, 1)),
+    ],
+    "T-SATURDAY": [
+        ("07:00:00", "DAWN-ACTION", (1, 1)),
+        ("07:30:00", "DAWN-COMEDY", (1, 1)),
+        ("08:00:00", "90S-ACTION", (2, 2)),
+        ("08:30:00", "SAT-AM-1", (3, 3)),
+        ("09:00:00", "SAT-AM-2", (3, 4)),
+        ("09:30:00", "SATAM", (3, 4)),
+        ("10:00:00", "SATAM", (3, 4)),
+        ("10:30:00", "HOT-FILLER", (4, 4)),
+        ("11:00:00", "HOT-FILLER", (4, 4)),
+        ("11:30:00", "SHORTS", (1, 1)),
+        ("16:30:00", "TOON-1", (4, 4)),
+        ("17:00:00", "TOON-2", (4, 4)),
+        ("17:30:00", "TOON-3", (4, 4)),
+        ("18:00:00", "TOON-4", (4, 4)),
+        ("18:30:00", "TOON-5", (4, 4)),
+        ("19:00:00", "SAT-FAV", None),
+        ("19:30:00", "SAT-FAV", None),
+        ("20:00:00", "FAMILY-NIGHT", None),
+    ],
+    "T-SUNDAY": [
+        ("07:00:00", "SHORTS", (1, 1)),
+        ("07:30:00", "DAWN-ACTION", (1, 1)),
+        ("08:00:00", "90S-FILLER", (2, 2)),
+        ("08:30:00", "SUN-1", None),
+        ("09:00:00", "SUN-2", None),
+        ("09:30:00", "SUN-FAVS", None),
+        ("10:00:00", "SUN-3", None),
+        ("10:30:00", "SUN-3", None),
+        ("11:00:00", "SUN-FAVS", None),
+        # Same six rows as T-WEEKDAY 16:30-19:00.
+        ("16:30:00", "90S-ACTION", (2, 2)),
+        ("17:00:00", "Y2K-FILLER", (2, 3)),
+        ("17:30:00", "Y2K-ACTION", (3, 3)),
+        ("18:00:00", "WK-SERIAL", (4, 4)),
+        ("18:30:00", "HOT-FILLER", (4, 4)),
+        ("19:00:00", "SHORTS", (1, 1)),
+    ],
+}
+
+# Deco windows (schedule.md section 2). Time outside them falls back to the
+# playout default deco, DECO-OFFAIR.
+DECO_WINDOWS = {
+    "DT-STANDARD": [
+        ("07:00:00", "11:30:00", "DECO-CN"),
+        ("11:30:00", "16:30:00", "DECO-QUIET"),
+        ("16:30:00", "19:30:00", "DECO-CN"),
+    ],
+    "DT-FRIDAY": [
+        ("07:00:00", "11:30:00", "DECO-CN"),
+        ("11:30:00", "16:30:00", "DECO-QUIET"),
+        ("16:30:00", "20:30:00", "DECO-CN"),
+    ],
+    "DT-SATURDAY": [
+        ("07:00:00", "12:00:00", "DECO-CN"),
+        ("12:00:00", "16:30:00", "DECO-QUIET"),
+        ("16:30:00", "20:30:00", "DECO-TOONAMI"),
+    ],
+}
+
+# Deco -> (default filler mode, filler collection type, filler smart collection,
+# trim to fit, dead air mode, dead air collection type, dead air smart collection).
+DECO_SPECS = {
+    "DECO-OFFAIR": (DECO_MODE_DISABLE, COLLECTION_TYPE_COLLECTION, None, 0,
+                    DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "OFFAIR"),
+    "DECO-CN": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-CN", 1,
+                DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
+    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TOONAMI", 1,
+                     DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
+    "DECO-QUIET": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "QUIET", 1,
+                   DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "QUIET"),
+}
+
+# PlayoutTemplate rows: (Index, DaysOfWeek, Template, DecoTemplate).
+PLAYOUT_TEMPLATES = (
+    (1, ["Saturday"], "T-SATURDAY", "DT-SATURDAY"),
+    (2, ["Friday"], "T-FRIDAY", "DT-FRIDAY"),
+    (3, ["Sunday"], "T-SUNDAY", "DT-STANDARD"),
+    (4, ["Monday", "Tuesday", "Wednesday", "Thursday"], "T-WEEKDAY", "DT-STANDARD"),
+)
+
+CHANNEL_COPY_FIELDS = (
+    "FFmpegProfileId",
+    "StreamingMode",
+    "StreamingEngine",
+    "TranscodeMode",
+    "SubtitleMode",
+    "IdleBehavior",
+    "PlayoutMode",
+    "PlayoutSource",
+    "SongVideoMode",
+    "MusicVideoCreditsMode",
+    "SlugSeconds",
+    "NextEngineTextSubtitleMode",
+)
+
+ALL_DAYS_OF_MONTH = ",".join(str(day) for day in range(1, 32))
+ALL_MONTHS = ",".join(str(month) for month in range(1, 13))
+
+SYSTEMCTL = shutil.which("systemctl")
+API_KEY = os.environ.get("ETV_API_KEY", "").strip()
+WARNINGS = []
+
+
+# --- small helpers ----------------------------------------------------------
+
+
+def warn(message):
+    WARNINGS.append(message)
+    return message
+
+
+def utc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def utc_now_dt():
+    return datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+
+def norm(text):
+    return " ".join(str(text or "").lower().split())
+
+
+def parse_timespan(text):
+    """'HH:MM:SS.fffffff' (optionally 'd.hh:mm:ss') as seconds, else None."""
+    if text is None:
+        return None
+    raw = str(text).strip()
+    if not raw:
+        return None
+    days = 0
+    head, dot, tail = raw.partition(".")
+    if dot and ":" in tail:
+        days = int(head)
+        raw = tail
+    elif dot:
+        raw = head
+    parts = raw.split(":")
+    try:
+        numbers = [float(part) for part in parts]
+    except ValueError:
+        return None
+    if not numbers:
+        return None
+    seconds = 0.0
+    for number in numbers:
+        seconds = seconds * 60 + number
+    return days * 86400 + seconds
+
+
+def parse_db_datetime(text):
+    """SQLite DateTime text (UTC) as a naive datetime, else None."""
+    if not text:
+        return None
+    raw = str(text).strip()
+    if not raw or raw.startswith("0001-01-01"):
+        return None
+    base, _dot, frac = raw.partition(".")
+    moment = None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            moment = datetime.strptime(base, fmt)
+            break
+        except ValueError:
+            continue
+    if moment is None:
+        return None
+    if frac:
+        digits = "".join(char for char in frac if char.isdigit())[:6].ljust(6, "0")
+        moment = moment.replace(microsecond=int(digits))
+    return moment
+
+
+def median(values):
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2.0
+
+
+def expected_title(show, year):
+    """(title, year) the media scanner will store for a catalogue row."""
+    if year is None:
+        return show, None
+    folder = folder_name(show, year)
+    match = re.match(r"^(.*) \((\d{4})\)$", folder)
+    if match:
+        return match.group(1), int(match.group(2))
+    return folder, year
+
+
+# --- service + HTTP ---------------------------------------------------------
+
+
+def service_control_available():
+    """(can_control, reason). Without a controllable unit the run is SQLite only."""
+    if not SYSTEMCTL:
+        return False, "no systemctl"
+    try:
+        result = subprocess.run(
+            [SYSTEMCTL, "show", "-p", "LoadState", "--value", SERVICE],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False, "systemctl probe failed"
+    if result.returncode == 0 and (result.stdout or "").strip() == "loaded":
+        return True, "loaded"
+    return False, f"unit {SERVICE} not loaded"
+
+
+def service_stop():
+    subprocess.run([SYSTEMCTL, "stop", SERVICE], check=False)
+    time.sleep(2)
+
+
+def service_start():
+    subprocess.run([SYSTEMCTL, "start", SERVICE], check=False)
+
+
+def http_get_ok(url):
+    try:
+        with urllib.request.urlopen(url, timeout=3) as response:
+            return 200 <= response.status < 300
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def http_post(url):
+    """POST with the optional API key; ErsatzTV answers /api/* with 401 without one."""
+    headers = {"X-API-Key": API_KEY} if API_KEY else {}
+    request = urllib.request.Request(url, data=b"", method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        return getattr(exc, "code", "error")
+
+
+def wait_until_serving(etv):
+    """The API is auth-gated in this build; the public index and IPTV list are not."""
+    for _ in range(API_TRIES):
+        if http_get_ok(f"{etv}/") or http_get_ok(f"{etv}/iptv/channels.m3u"):
+            return True
+        time.sleep(API_DELAY)
+    return False
+
+
+# --- database ---------------------------------------------------------------
+
+
+def backup_db(db_path):
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    target = Path(f"{db_path}.bak-{stamp}")
+    shutil.copy2(db_path, target)
+    return target
+
+
+def connect(db_path, with_row_factory=True):
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    if with_row_factory:
+        conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+class ShowIndex:
+    """Shows the media scanner has stored, keyed for catalogue lookups."""
+
+    def __init__(self, conn):
+        self.shows = {}
+        self.by_title_year = {}
+        self.by_title = {}
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        if "Show" not in tables or "ShowMetadata" not in tables:
+            return
+        for show_id, title, year in conn.execute(
+            """SELECT s."Id", m."Title", m."Year"
+                 FROM "Show" s
+                 JOIN "ShowMetadata" m ON m."ShowId" = s."Id"
+                ORDER BY s."Id", m."Id" """
+        ):
+            if show_id in self.shows or not title:
+                continue
+            self.shows[show_id] = {"title": title, "year": year, "episodes": 0}
+        if not self.shows:
+            return
+        for show_id, count in conn.execute(
+            """SELECT se."ShowId", COUNT(DISTINCT e."Id")
+                 FROM "Season" se
+                 JOIN "Episode" e ON e."SeasonId" = se."Id"
+                GROUP BY se."ShowId" """
+        ):
+            if show_id in self.shows:
+                self.shows[show_id]["episodes"] = count
+        for show_id, duration in conn.execute(
+            """SELECT se."ShowId", v."Duration"
+                 FROM "Season" se
+                 JOIN "Episode" e ON e."SeasonId" = se."Id"
+                 JOIN "MediaVersion" v ON v."EpisodeId" = e."Id" """
+        ):
+            seconds = parse_timespan(duration)
+            if seconds is None or show_id not in self.shows:
+                continue
+            self.shows[show_id].setdefault("durations", []).append(seconds)
+        for show_id, record in self.shows.items():
+            key = norm(record["title"])
+            self.by_title.setdefault(key, []).append(show_id)
+            if record["year"] is not None:
+                self.by_title_year.setdefault((key, record["year"]), []).append(show_id)
+
+    def find(self, title, year):
+        key = norm(title)
+        exact = self.by_title_year.get((key, year))
+        if exact:
+            return exact[0]
+        loose = self.by_title.get(key, [])
+        return loose[0] if len(loose) == 1 else None
+
+
+def load_catalogue(path):
+    with open(path, newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        required = {"show", "year", "dopamine", "format_min", "role"}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise SystemExit(f"ERROR: catalogue {path} is missing column(s): {', '.join(sorted(missing))}")
+        rows = []
+        for raw in reader:
+            show = (raw.get("show") or "").strip()
+            if not show:
+                continue
+            year_text = (raw.get("year") or "").strip()
+            dopamine_text = (raw.get("dopamine") or "").strip()
+            format_text = (raw.get("format_min") or "").strip()
+            rows.append(
+                {
+                    "show": show,
+                    "year": int(year_text) if year_text.isdigit() else None,
+                    "role": (raw.get("role") or "").strip(),
+                    "dopamine": int(dopamine_text) if dopamine_text.isdigit() else None,
+                    "maturity": (raw.get("maturity") or "").strip(),
+                    "format_min": int(format_text) if format_text.isdigit() else None,
+                    "show_id": None,
+                    "title": None,
+                    "available": False,
+                    "segment": False,
+                }
+            )
+    return rows
+
+
+def resolve_catalogue(rows, index):
+    """Attach the stored show id and the segment-file verdict to each row."""
+    for row in rows:
+        title, year = expected_title(row["show"], row["year"])
+        row["title"] = title
+        show_id = index.find(title, year)
+        row["show_id"] = show_id
+        record = index.shows.get(show_id) if show_id is not None else None
+        if record is None or record["episodes"] < 1:
+            row["show_id"] = None
+            row["available"] = False
+            continue
+        row["available"] = True
+        row["title"] = record["title"]
+        durations = record.get("durations") or []
+        if row["format_min"] in (22, 24) and durations:
+            average = median(durations)
+            row["segment"] = average is not None and average < 15 * 60
+    return rows
+
+
+def band_allows(band, dopamine):
+    if band is None or dopamine is None:
+        return True
+    return band[0] <= dopamine <= band[1]
+
+
+def block_bands():
+    """Union of the dopamine band of every slot a block appears in."""
+    bands = {}
+    for rows in TEMPLATE_GRID.values():
+        for _start, block, band in rows:
+            if band is None:
+                bands[block] = None
+            elif block not in bands:
+                bands[block] = band
+            elif bands[block] is not None:
+                low, high = bands[block]
+                bands[block] = (min(low, band[0]), max(high, band[1]))
+    return bands
+
+
+# --- upsert helpers (by name / number, never delete-and-recreate) -----------
+
+
+def upsert_named_group(conn, table, name):
+    row = conn.execute(f'SELECT "Id" FROM "{table}" WHERE "Name" = ?', (name,)).fetchone()
+    if row is not None:
+        return row["Id"]
+    return conn.execute(f'INSERT INTO "{table}" ("Name") VALUES (?)', (name,)).lastrowid
+
+
+def upsert_smart_collection(conn, name, query):
+    row = conn.execute(
+        'SELECT "Id", "Query" FROM "SmartCollection" WHERE "Name" = ?', (name,)
+    ).fetchone()
+    if row is not None:
+        if row["Query"] != query:
+            conn.execute(
+                'UPDATE "SmartCollection" SET "Query" = ? WHERE "Id" = ?', (query, row["Id"])
+            )
+        return row["Id"]
+    return conn.execute(
+        'INSERT INTO "SmartCollection" ("Name", "Query") VALUES (?, ?)', (name, query)
+    ).lastrowid
+
+
+def upsert_collection(conn, name):
+    row = conn.execute('SELECT "Id" FROM "Collection" WHERE "Name" = ?', (name,)).fetchone()
+    if row is not None:
+        return row["Id"]
+    return conn.execute(
+        'INSERT INTO "Collection" ("Name", "UseCustomPlaybackOrder") VALUES (?, 0)', (name,)
+    ).lastrowid
+
+
+def upsert_block(conn, group_id, name, now):
+    row = conn.execute(
+        'SELECT "Id" FROM "Block" WHERE "BlockGroupId" = ? AND "Name" = ?', (group_id, name)
+    ).fetchone()
+    if row is not None:
+        conn.execute(
+            '''UPDATE "Block" SET "Minutes" = ?, "StopScheduling" = ?, "DateUpdated" = ?
+                WHERE "Id" = ?''',
+            (30, BLOCK_STOP_SCHEDULING_AFTER_DURATION_END, now, row["Id"]),
+        )
+        return row["Id"]
+    return conn.execute(
+        '''INSERT INTO "Block" ("BlockGroupId", "DateUpdated", "Minutes", "Name", "StopScheduling")
+           VALUES (?, ?, ?, ?, ?)''',
+        (group_id, now, 30, name, BLOCK_STOP_SCHEDULING_AFTER_DURATION_END),
+    ).lastrowid
+
+
+def upsert_template(conn, group_id, name, now):
+    row = conn.execute(
+        'SELECT "Id" FROM "Template" WHERE "TemplateGroupId" = ? AND "Name" = ?',
+        (group_id, name),
+    ).fetchone()
+    if row is not None:
+        conn.execute('UPDATE "Template" SET "DateUpdated" = ? WHERE "Id" = ?', (now, row["Id"]))
+        return row["Id"]
+    return conn.execute(
+        'INSERT INTO "Template" ("DateUpdated", "Name", "TemplateGroupId") VALUES (?, ?, ?)',
+        (now, name, group_id),
+    ).lastrowid
+
+
+def upsert_deco(conn, group_id, name, spec, smart_ids):
+    filler_mode, filler_type, filler_smart, trim_to_fit, dead_mode, dead_type, dead_smart = spec
+    values = {
+        "BreakContentMode": 0,
+        "DeadAirFallbackCollectionType": dead_type,
+        "DeadAirFallbackMode": dead_mode,
+        "DeadAirFallbackSmartCollectionId": smart_ids.get(dead_smart) if dead_smart else None,
+        "DefaultFillerCollectionType": filler_type,
+        "DefaultFillerMode": filler_mode,
+        "DefaultFillerSmartCollectionId": smart_ids.get(filler_smart) if filler_smart else None,
+        "DefaultFillerTrimToFit": trim_to_fit,
+        "GraphicsElementsMode": DECO_MODE_DISABLE,
+        "UseGraphicsElementsDuringFiller": 0,
+        "UseWatermarkDuringFiller": 0,
+        "WatermarkMode": DECO_MODE_DISABLE,
+    }
+    row = conn.execute(
+        'SELECT "Id" FROM "Deco" WHERE "DecoGroupId" = ? AND "Name" = ?', (group_id, name)
+    ).fetchone()
+    if row is not None:
+        assignments = ", ".join(f'"{column}" = ?' for column in values)
+        conn.execute(
+            f'UPDATE "Deco" SET {assignments} WHERE "Id" = ?',
+            (*values.values(), row["Id"]),
+        )
+        return row["Id"]
+    columns = ["DecoGroupId", "Name", *values.keys()]
+    placeholders = ", ".join("?" for _ in columns)
+    quoted = ", ".join(f'"{column}"' for column in columns)
+    return conn.execute(
+        f'INSERT INTO "Deco" ({quoted}) VALUES ({placeholders})',
+        (group_id, name, *values.values()),
+    ).lastrowid
+
+
+def upsert_deco_template(conn, group_id, name, now):
+    row = conn.execute(
+        'SELECT "Id" FROM "DecoTemplate" WHERE "DecoTemplateGroupId" = ? AND "Name" = ?',
+        (group_id, name),
+    ).fetchone()
+    if row is not None:
+        conn.execute(
+            'UPDATE "DecoTemplate" SET "DateUpdated" = ? WHERE "Id" = ?', (now, row["Id"])
+        )
+        return row["Id"]
+    return conn.execute(
+        '''INSERT INTO "DecoTemplate" ("DateUpdated", "DecoTemplateGroupId", "Name")
+           VALUES (?, ?, ?)''',
+        (now, group_id, name),
+    ).lastrowid
+
+
+def insert_block_item(conn, block_id, index, collection_type, collection_id, media_item_id,
+                      playback_order):
+    conn.execute(
+        '''INSERT INTO "BlockItem" ("Index", "BlockId", "CollectionType", "CollectionId",
+                                   "MediaItemId", "MultiCollectionId", "SmartCollectionId",
+                                   "PlaybackOrder", "IncludeInProgramGuide", "DisableWatermarks",
+                                   "SearchQuery", "SearchTitle")
+           VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, 1, 0, NULL, NULL)''',
+        (index, block_id, collection_type, collection_id, media_item_id, playback_order),
+    )
+
+
+# --- phase: libraries -------------------------------------------------------
+
+
+def local_media_source_ids(conn):
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    if "LocalMediaSource" in tables:
+        ids = {row[0] for row in conn.execute('SELECT "Id" FROM "LocalMediaSource"')}
+        if ids:
+            return ids
+    return {1}
+
+
+def find_library(conn, media_kind, source_ids):
+    placeholders = ", ".join("?" for _ in source_ids)
+    return conn.execute(
+        f'''SELECT "Id" FROM "Library"
+             WHERE "MediaKind" = ? AND "MediaSourceId" IN ({placeholders})
+             ORDER BY "Id" LIMIT 1''',
+        (media_kind, *sorted(source_ids)),
+    ).fetchone()
+
+
+def ensure_library_path(conn, library_id, path):
+    row = conn.execute(
+        'SELECT "Id" FROM "LibraryPath" WHERE "LibraryId" = ? AND "Path" = ?',
+        (library_id, path),
+    ).fetchone()
+    if row is not None:
+        print(f"    = LibraryPath {path} (library {library_id}, id {row['Id']})")
+        return row["Id"]
+    new_id = conn.execute(
+        'INSERT INTO "LibraryPath" ("Path", "LibraryId", "LastScan") VALUES (?, ?, NULL)',
+        (path, library_id),
+    ).lastrowid
+    print(f"    + LibraryPath {path} (library {library_id}, id {new_id})")
+    return new_id
+
+
+def library_path_rows(conn, path_ids):
+    placeholders = ", ".join("?" for _ in path_ids)
+    return conn.execute(
+        f'SELECT "Id", "Path", "LastScan" FROM "LibraryPath" WHERE "Id" IN ({placeholders})',
+        tuple(path_ids),
+    ).fetchall()
+
+
+def connect_readonly(db_path):
+    """Read-only connection: the running service owns the write lock."""
+    conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def wait_for_scans(db_path, path_ids, phase_start):
+    deadline = time.monotonic() + SCAN_TIMEOUT_SECONDS
+    reader = connect_readonly(db_path)
+    try:
+        while True:
+            rows = library_path_rows(reader, path_ids)
+            pending = []
+            for row in rows:
+                scanned = parse_db_datetime(row["LastScan"])
+                if scanned is None or scanned <= phase_start:
+                    pending.append(row["Path"])
+            if not pending:
+                print("    both libraries scanned")
+                return True
+            print(
+                "    waiting for scan: "
+                + ", ".join(pending)
+                + f" (LastScan {', '.join(str(row['LastScan']) for row in rows)})"
+            )
+            if time.monotonic() >= deadline:
+                print(
+                    "ERROR: library scan did not finish within "
+                    f"{SCAN_TIMEOUT_SECONDS // 60} minutes"
+                )
+                return False
+            time.sleep(SCAN_POLL_SECONDS)
+    finally:
+        reader.close()
+
+
+def phase_libraries(db_path, etv, service_control):
+    phase_start = utc_now_dt()
+    if service_control:
+        service_stop()
+    backup = backup_db(db_path)
+    print(f"    backup: {backup}")
+
+    conn = connect(db_path)
+    try:
+        sources = local_media_source_ids(conn)
+        print(f"    local media sources: {', '.join(str(value) for value in sorted(sources))}")
+        path_ids = []
+        for media_kind, path in LIBRARY_PATHS:
+            library = find_library(conn, media_kind, sources)
+            if library is None:
+                raise SystemExit(
+                    f"ERROR: no local library with MediaKind={media_kind} (expected {path})"
+                )
+            path_ids.append(ensure_library_path(conn, library["Id"], path))
+        wanted = {path for _, path in LIBRARY_PATHS}
+        shows_library = find_library(conn, LIBRARY_MEDIA_KIND_SHOWS, sources)
+        stale = conn.execute(
+            'SELECT "Id", "Path" FROM "LibraryPath" WHERE "LibraryId" = ?',
+            (shows_library["Id"],),
+        ).fetchall()
+        for row in stale:
+            if row["Path"] in wanted:
+                continue
+            try:
+                conn.execute('DELETE FROM "LibraryPath" WHERE "Id" = ?', (row["Id"],))
+                print(f"    - LibraryPath {row['Path']} (retired; files stay on disk)")
+            except sqlite3.IntegrityError:
+                # LibraryFolder/MediaFile rows still point at it. The directory
+                # is no longer mounted in the container, so the startup database
+                # clean drops those files anyway; deleting the whole subtree by
+                # hand would orphan Season/Episode rows.
+                print(
+                    f"    ! LibraryPath {row['Path']} still referenced by its "
+                    "files; left in place (unmounted, so it prunes itself)"
+                )
+        conn.execute(
+            "INSERT INTO ConfigElement (Key, Value) VALUES (?, ?) "
+            "ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value",
+            ("scanner.library_refresh_interval", str(SCAN_INTERVAL_HOURS)),
+        )
+        conn.commit()
+        print(f"    periodic scan interval: {SCAN_INTERVAL_HOURS} h (manual rescan is the trigger)")
+    finally:
+        conn.close()
+
+    if not service_control:
+        print("    (service control unavailable: skipped start and scan wait)")
+        return 0
+
+    # ErsatzTV scans libraries at startup, so no scan call is made: the /api/*
+    # routes of this build answer 401 without a credential (and /api/libraries
+    # is absent), so the restart is the only trigger available. A non-null
+    # LastScan suppresses that startup scan, so clear it first; otherwise the
+    # wait below would sit until the periodic scanner comes round.
+    conn = connect(db_path)
+    try:
+        for path_id in path_ids:
+            conn.execute(
+                "UPDATE LibraryPath SET LastScan = NULL WHERE Id = ?", (path_id,)
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    service_start()
+    if not wait_until_serving(etv):
+        print(f"ERROR: ersatztv did not answer {etv}/")
+        return 1
+    print("    service is serving; waiting for the startup scan")
+
+    return 0 if wait_for_scans(db_path, path_ids, phase_start) else 1
+
+
+# --- phase: schedule --------------------------------------------------------
+
+
+def phase_schedule(db_path, etv, catalogue_path, service_control):
+    catalogue = load_catalogue(catalogue_path)
+    if service_control:
+        service_stop()
+    backup = backup_db(db_path)
+    print(f"    backup: {backup}")
+
+    conn = connect(db_path)
+    summary = {}
+    try:
+        catalogue = resolve_catalogue(catalogue, ShowIndex(conn))
+        print(f"    catalogue: {catalogue_path} ({len(catalogue)} rows)")
+
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            summary = write_schedule(conn, catalogue)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        print_summary(db_path, catalogue_path, summary)
+    finally:
+        conn.close()
+
+    if not service_control:
+        print("    (service control unavailable: skipped playout reset)")
+        return 0
+
+    # The restart is the rebuild trigger: it re-reads the schedule it just got.
+    # /api/channels/{n}/playout/reset needs a credential this build accepts, so
+    # it is only used when ETV_API_KEY is exported.
+    service_start()
+    if not API_KEY:
+        print("    playout rebuild triggered by the service restart (ETV_API_KEY unset, no reset call)")
+        return 0
+
+    if not wait_until_serving(etv):
+        print(f"ERROR: ersatztv did not answer {etv}/")
+        return 1
+    status = http_post(f"{etv}/api/channels/{CHANNEL_NUMBER}/playout/reset")
+    print(f"    POST /api/channels/{CHANNEL_NUMBER}/playout/reset -> {status}")
+    return 0
+
+
+def plan_rotations(catalogue):
+    """Rotation name -> available, non-segment members (catalogue order)."""
+    members = {}
+    for name in ROTATIONS:
+        picked = []
+        for row in catalogue:
+            if row["role"] != name or not row["available"]:
+                continue
+            if row["segment"]:
+                warn(f"{row['show']}: segment files")
+                continue
+            picked.append(row)
+        members[name] = picked
+    return members
+
+
+def plan_dedicated(catalogue, bands):
+    """Dedicated block -> catalogue row, skipping blocks with no content."""
+    used = set()
+    chosen = {}
+    for block in DEDICATED_BLOCKS:
+        band = bands.get(block)
+        pick = next(
+            (row for row in catalogue if row["role"] == block and row["available"]), None
+        )
+        if pick is None:
+            pick = pick_alternate(catalogue, block, band, used)
+        if pick is None:
+            pick = next(
+                (
+                    row
+                    for row in catalogue
+                    if row["role"] == "BENCH"
+                    and row["available"]
+                    and row["show_id"] not in used
+                    and band_allows(band, row["dopamine"])
+                ),
+                None,
+            )
+        if pick is None:
+            warn(f"{block}: no content")
+            continue
+        used.add(pick["show_id"])
+        chosen[block] = pick
+    return chosen
+
+
+def pick_alternate(catalogue, block, band, used):
+    for entry in ALTERNATES.get(block, ()):
+        if entry.startswith("@"):
+            role = entry[1:]
+            match = lambda row: row["role"] == role  # noqa: E731
+        else:
+            wanted = norm(entry)
+            match = lambda row: norm(row["show"]) == wanted  # noqa: E731
+        for row in catalogue:
+            if not match(row) or not row["available"]:
+                continue
+            if row["show_id"] in used or not band_allows(band, row["dopamine"]):
+                continue
+            return row
+    return None
+
+
+def write_schedule(conn, catalogue):
+    now = utc_now()
+    bands = block_bands()
+    smart_ids = {
+        name: upsert_smart_collection(conn, name, query)
+        for name, query in SMART_COLLECTIONS.items()
+    }
+    rotations = plan_rotations(catalogue)
+    dedicated = plan_dedicated(catalogue, bands)
+
+    # Collections + items.
+    collection_ids = {}
+    rotation_plan = {}
+    for name in ROTATIONS:
+        collection_id = upsert_collection(conn, name)
+        collection_ids[name] = collection_id
+        members = rotations[name]
+        source = name
+        if len(members) < 3:
+            source = ROTATION_FALLBACK[name]
+        conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
+        for row in members:
+            conn.execute(
+                '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
+                                                           "CustomIndex")
+                   VALUES (?, ?, NULL)''',
+                (collection_id, row["show_id"]),
+            )
+        rotation_plan[name[2:]] = {
+            "collection": name,
+            "members": members,
+            "source": source,
+            "fallback_members": rotations[source] if source != name else None,
+            "items": ROTATION_ITEMS.get(name, 1),
+        }
+
+    # Blocks + items (the block drops the collection's R- prefix).
+    block_group_id = upsert_named_group(conn, "BlockGroup", GROUP_NAME)
+    block_ids = {}
+    for collection in ROTATIONS:
+        block_name = collection[2:]
+        block_id = upsert_block(conn, block_group_id, block_name, now)
+        block_ids[block_name] = block_id
+        conn.execute('DELETE FROM "BlockItem" WHERE "BlockId" = ?', (block_id,))
+        plan = rotation_plan[block_name]
+        for index in range(1, plan["items"] + 1):
+            insert_block_item(
+                conn,
+                block_id,
+                index,
+                COLLECTION_TYPE_COLLECTION,
+                collection_ids[plan["source"]],
+                None,
+                PLAYBACK_ORDER_SHUFFLE,
+            )
+        plan["block_id"] = block_id
+
+    for name in DEDICATED_BLOCKS:
+        if name not in dedicated:
+            continue
+        row = dedicated[name]
+        block_id = upsert_block(conn, block_group_id, name, now)
+        block_ids[name] = block_id
+        conn.execute('DELETE FROM "BlockItem" WHERE "BlockId" = ?', (block_id,))
+        item_count = 2 if row["segment"] else 1
+        for index in range(1, item_count + 1):
+            insert_block_item(
+                conn,
+                block_id,
+                index,
+                COLLECTION_TYPE_TELEVISION_SHOW,
+                None,
+                row["show_id"],
+                PLAYBACK_ORDER_SEASON_EPISODE,
+            )
+        dedicated[name] = dict(row, block_id=block_id, items=item_count)
+
+    # Templates + items (omitted blocks drop their grid rows).
+    template_group_id = upsert_named_group(conn, "TemplateGroup", GROUP_NAME)
+    template_ids = {}
+    template_plan = {}
+    for name, rows in TEMPLATE_GRID.items():
+        template_id = upsert_template(conn, template_group_id, name, now)
+        template_ids[name] = template_id
+        conn.execute('DELETE FROM "TemplateItem" WHERE "TemplateId" = ?', (template_id,))
+        written = 0
+        for start, block, _band in rows:
+            if block not in block_ids:
+                continue
+            conn.execute(
+                '''INSERT INTO "TemplateItem" ("TemplateId", "BlockId", "StartTime")
+                   VALUES (?, ?, ?)''',
+                (template_id, block_ids[block], start),
+            )
+            written += 1
+        template_plan[name] = {"items": written, "rows": len(rows)}
+
+    # Decos.
+    deco_group_id = upsert_named_group(conn, "DecoGroup", GROUP_NAME)
+    deco_ids = {
+        name: upsert_deco(conn, deco_group_id, name, spec, smart_ids)
+        for name, spec in DECO_SPECS.items()
+    }
+
+    # Deco templates + items.
+    deco_template_group_id = upsert_named_group(conn, "DecoTemplateGroup", GROUP_NAME)
+    deco_template_ids = {}
+    deco_template_plan = {}
+    for name, windows in DECO_WINDOWS.items():
+        deco_template_id = upsert_deco_template(
+            conn, deco_template_group_id, name, now
+        )
+        deco_template_ids[name] = deco_template_id
+        conn.execute(
+            'DELETE FROM "DecoTemplateItem" WHERE "DecoTemplateId" = ?', (deco_template_id,)
+        )
+        for start, end, deco_name in windows:
+            conn.execute(
+                '''INSERT INTO "DecoTemplateItem" ("DecoTemplateId", "DecoId", "StartTime",
+                                                  "EndTime")
+                   VALUES (?, ?, ?, ?)''',
+                (deco_template_id, deco_ids[deco_name], start, end),
+            )
+        deco_template_plan[name] = {"windows": len(windows)}
+
+    # Channel.
+    channel = ensure_channel(conn, now)
+
+    # Playout + playout templates.
+    playout = ensure_playout(conn, channel["id"], deco_ids["DECO-OFFAIR"])
+    conn.execute('DELETE FROM "PlayoutTemplate" WHERE "PlayoutId" = ?', (playout["id"],))
+    for index, days, template_name, deco_template_name in PLAYOUT_TEMPLATES:
+        conn.execute(
+            '''INSERT INTO "PlayoutTemplate" ("DateUpdated", "DaysOfMonth", "DaysOfWeek",
+                                             "DecoTemplateId", "EndDay", "EndMonth", "Index",
+                                             "LimitToDateRange", "MonthsOfYear", "PlayoutId",
+                                             "StartDay", "StartMonth", "TemplateId",
+                                             "EndYear", "StartYear")
+               VALUES (?, ?, ?, ?, 31, 12, ?, 0, ?, ?, 1, 1, ?, NULL, NULL)''',
+            (
+                now,
+                ALL_DAYS_OF_MONTH,
+                json.dumps(days, separators=(",", ":")),
+                deco_template_ids[deco_template_name],
+                index,
+                ALL_MONTHS,
+                playout["id"],
+                template_ids[template_name],
+            ),
+        )
+
+    return {
+        "smart": smart_ids,
+        "rotations": rotation_plan,
+        "dedicated": dedicated,
+        "templates": template_plan,
+        "decos": deco_ids,
+        "deco_templates": deco_template_plan,
+        "channel": channel,
+        "playout": playout,
+    }
+
+
+def ensure_channel(conn, now):
+    row = conn.execute(
+        'SELECT "Id" FROM "Channel" WHERE "Number" = ?', (CHANNEL_NUMBER,)
+    ).fetchone()
+    source = conn.execute(
+        'SELECT * FROM "Channel" WHERE "Number" = ?', (CHANNEL_SOURCE_NUMBER,)
+    ).fetchone()
+    if source is not None:
+        copied = {field: source[field] for field in CHANNEL_COPY_FIELDS}
+        source_note = f"channel {CHANNEL_SOURCE_NUMBER}"
+    else:
+        profile = conn.execute(
+            'SELECT "Id" FROM "FFmpegProfile" WHERE "Name" = ?', (FALLBACK_PROFILE_NAME,)
+        ).fetchone()
+        if profile is None:
+            raise SystemExit(
+                f"ERROR: channel {CHANNEL_SOURCE_NUMBER} is missing and no FFmpeg profile "
+                f"named {FALLBACK_PROFILE_NAME!r} exists"
+            )
+        copied = {field: 0 for field in CHANNEL_COPY_FIELDS}
+        copied["FFmpegProfileId"] = profile["Id"]
+        copied["StreamingMode"] = 5
+        source_note = f"profile {FALLBACK_PROFILE_NAME!r}"
+
+    values = {
+        **copied,
+        "Name": CHANNEL_NAME,
+        "Number": CHANNEL_NUMBER,
+        "Group": "Cartoons",
+        "SortNumber": 2.0,
+        "PreferredAudioLanguageCode": "eng",
+        "IsEnabled": 1,
+        "ShowInEpg": 1,
+        "WatermarkId": None,
+        "StreamSelectorMode": 0,
+    }
+    if row is not None:
+        assignments = ", ".join(f'"{column}" = ?' for column in values)
+        conn.execute(
+            f'UPDATE "Channel" SET {assignments} WHERE "Id" = ?',
+            (*values.values(), row["Id"]),
+        )
+        return {"id": row["Id"], "created": False, "source": source_note}
+
+    values["UniqueId"] = str(uuid.uuid4())
+    columns = list(values)
+    placeholders = ", ".join("?" for _ in columns)
+    quoted = ", ".join(f'"{column}"' for column in columns)
+    new_id = conn.execute(
+        f'INSERT INTO "Channel" ({quoted}) VALUES ({placeholders})', list(values.values())
+    ).lastrowid
+    return {"id": new_id, "created": True, "source": source_note}
+
+
+def ensure_playout(conn, channel_id, deco_id):
+    row = conn.execute(
+        'SELECT "Id", "Seed" FROM "Playout" WHERE "ChannelId" = ?', (channel_id,)
+    ).fetchone()
+    if row is not None:
+        conn.execute(
+            '''UPDATE "Playout" SET "ScheduleKind" = ?, "ProgramScheduleId" = NULL,
+                                    "DecoId" = ?
+                WHERE "Id" = ?''',
+            (PLAYOUT_SCHEDULE_KIND_BLOCK, deco_id, row["Id"]),
+        )
+        return {"id": row["Id"], "created": False, "seed": row["Seed"]}
+    seed = int.from_bytes(os.urandom(4), "big") & 0x7FFFFFFF
+    new_id = conn.execute(
+        '''INSERT INTO "Playout" ("ChannelId", "DailyRebuildTime", "DecoId",
+                                  "OnDemandCheckpoint", "ProgramScheduleId", "ScheduleFile",
+                                  "ScheduleKind", "Seed")
+           VALUES (?, NULL, ?, NULL, NULL, NULL, ?, ?)''',
+        (channel_id, deco_id, PLAYOUT_SCHEDULE_KIND_BLOCK, seed),
+    ).lastrowid
+    return {"id": new_id, "created": True, "seed": seed}
+
+
+def print_summary(db_path, catalogue_path, summary):
+    print("==> Smart collections")
+    for name in SMART_COLLECTIONS:
+        print(f"    {name:<12} {SMART_COLLECTIONS[name]}")
+
+    print("==> Rotations")
+    for collection in ROTATIONS:
+        block_name = collection[2:]
+        plan = summary["rotations"][block_name]
+        line = (
+            f"    {block_name:<14} collection {plan['collection']} "
+            f"({len(plan['members'])} show(s)), {plan['items']} item(s)"
+        )
+        if plan["source"] != plan["collection"]:
+            line += (
+                f"; fewer than 3 shows, so it airs the fallback collection "
+                f"{plan['source']} ({len(plan['fallback_members'])} show(s))"
+            )
+        print(line)
+
+    print("==> Dedicated blocks")
+    for name in DEDICATED_BLOCKS:
+        plan = summary["dedicated"].get(name)
+        if plan is None:
+            print(f"    {name:<14} omitted (no content)")
+            continue
+        segment = ", segment files" if plan["items"] > 1 else ""
+        print(
+            f"    {name:<14} show {plan['title']} (id {plan['show_id']}), "
+            f"{plan['items']} item(s){segment}"
+        )
+
+    print("==> Templates")
+    for name in TEMPLATE_GRID:
+        plan = summary["templates"][name]
+        skipped = plan["rows"] - plan["items"]
+        line = f"    {name:<12} {plan['items']} item(s)"
+        if skipped:
+            line += f" ({skipped} row(s) skipped, block omitted)"
+        print(line)
+
+    print("==> Decos")
+    for name, spec in DECO_SPECS.items():
+        filler_mode, _filler_type, filler_smart, trim, dead_mode, _dead_type, dead_smart = spec
+        filler = f"{filler_smart or 'none'} (mode {filler_mode}, trim {trim})"
+        dead = f"{dead_smart or 'none'} (mode {dead_mode})"
+        print(f"    {name:<13} id {summary['decos'][name]}  filler {filler}  dead air {dead}")
+
+    print("==> Deco templates")
+    for name in DECO_WINDOWS:
+        print(f"    {name:<12} {summary['deco_templates'][name]['windows']} window(s)")
+
+    channel = summary["channel"]
+    state = "new" if channel["created"] else "updated"
+    print(
+        f"==> Channel\n    id {channel['id']}  number {CHANNEL_NUMBER}  {CHANNEL_NAME} "
+        f"({state}, values from {channel['source']})"
+    )
+
+    playout = summary["playout"]
+    state = "new" if playout["created"] else "updated"
+    print(
+        f"==> Playout\n    id {playout['id']}  channel {channel['id']}  seed {playout['seed']} "
+        f"({state})  {len(PLAYOUT_TEMPLATES)} playout template(s)"
+    )
+
+    print(f"==> WARN ({len(WARNINGS)})")
+    for message in WARNINGS:
+        print(f"    WARN {message}")
+    print(f"==> Done (db {db_path}, catalogue {catalogue_path})")
+
+
+# --- entry point ------------------------------------------------------------
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Seed the ErsatzTV cartoon channel (number 2) from catalogue.csv.",
+        epilog="Runs as root on the NAS under `nix shell nixpkgs#python3`.",
+    )
+    parser.add_argument(
+        "--phase",
+        required=True,
+        choices=("libraries", "schedule"),
+        help="libraries: LibraryPath rows + startup scan wait; "
+        "schedule: blocks, decos, channel, playout",
+    )
+    parser.add_argument("--catalogue", required=True, help="catalogue.csv path")
+    parser.add_argument("--db", default=DEFAULT_DB, help=f"ErsatzTV SQLite database (default {DEFAULT_DB})")
+    parser.add_argument("--etv", default=DEFAULT_ETV, help=f"ErsatzTV base URL (default {DEFAULT_ETV})")
+    args = parser.parse_args(argv)
+
+    db_path = os.path.abspath(args.db)
+    if not os.path.isfile(db_path):
+        print(f"ERROR: database not found: {db_path}")
+        return 1
+    if not os.path.isfile(args.catalogue):
+        print(f"ERROR: catalogue not found: {args.catalogue}")
+        return 1
+    etv = args.etv.rstrip("/")
+
+    print(f"==> ErsatzTV seed: cartoon channel {CHANNEL_NUMBER} ({args.phase})")
+    print(f"    db: {db_path}")
+    service_control, reason = service_control_available()
+    if not service_control:
+        print(f"WARN: service control unavailable ({reason})")
+
+    if args.phase == "libraries":
+        return phase_libraries(db_path, etv, service_control)
+    return phase_schedule(db_path, etv, args.catalogue, service_control)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

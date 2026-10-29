@@ -33,7 +33,9 @@ in
     "d ${shareRoot}/Videos 2775 nobody media - -"
     "d ${shareRoot}/Videos/Movies 2775 nobody media - -"
     "d ${shareRoot}/Videos/Shows 2775 nobody media - -"
-    "d ${shareRoot}/Videos/Music Videos 2775 nobody media - -"
+    # Quoted: a path with a space is otherwise split and silently skipped.
+    "d \"${shareRoot}/Videos/Music Videos\" 2775 nobody media - -"
+    "d \"${shareRoot}/Videos/Other Videos\" 2775 nobody media - -"
     "d ${shareRoot}/Files 2775 nobody media - -"
     "d ${shareRoot}/Files/Share 2775 nobody media - -"
   ];

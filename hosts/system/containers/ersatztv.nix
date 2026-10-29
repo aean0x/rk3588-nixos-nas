@@ -6,9 +6,9 @@
 #   (matches LibraryPath already in ersatztv.sqlite3).
 # Seed demo music-video channels: scripts/oneshot/ersatztv-seed-music.sh
 #
-# Transcode (mainline kernel — no usable H.264 Rkmpp/V4L2 encode):
-#   Lean software profile in SQLite: 480p + libx264 ultrafast + ThreadCount=2.
-#   See IPTV.md.
+# Playback is stream copy. The Next engine copies h264 and hevc.
+# It transcodes any other codec. An overlay drops the old 480p size cap.
+# See IPTV.md.
 {
   config,
   lib,
@@ -20,6 +20,10 @@ let
   host = "tv.${settings.domain}";
   dataDir = "/var/lib/ersatztv";
   videosMount = "/media/Videos";
+  # TorBox account, read-only over WebDAV, plus the symlink tree that gives it a
+  # show/season shape. Both extra roots hold overflow shows only.
+  torboxMount = "/mnt/torbox";
+  cloudTree = "/var/lib/cartoon-channel/cloud";
   image = "ghcr.io/ersatztv/legacy:latest";
 in
 {
@@ -30,11 +34,16 @@ in
     };
     volumes = [
       "${dataDir}:/config"
-      # Local libraries (Music Videos, Movies, Shows).
-      "${videosMount}:/media/library:ro"
+      # Filler only. Shows are served from the TorBox account, so the local
+      # download tree stays on disk but out of the container: a show lives in
+      # exactly one root, and for shows that root is /media/cloud.
+      "${videosMount}/Music Videos:/media/library/Music Videos:ro"
+      "${videosMount}/Other Videos:/media/library/Other Videos:ro"
+      "${torboxMount}:/media/torbox:ro"
+      "${cloudTree}:/media/cloud:ro"
     ];
     extraOptions = [
-      # Keep transcodes off disk (RAM tmpfs); smaller now that we only soft-encode.
+      # Scratch for HLS segments. The profile does not encode.
       "--tmpfs=/transcode:rw,noexec,nosuid,size=1g"
     ];
     networks = [ "host" ];
@@ -42,8 +51,37 @@ in
   };
 
   systemd.services.docker-ersatztv = {
+    # Never start against an empty /media/torbox: the scanner would index the
+    # cloud tree as missing files and drop those shows. `partOf` restarts this
+    # unit whenever the mount restarts, which also drops the stale FUSE bind
+    # that a restarted rclone leaves behind. Do not ask for the restart from
+    # inside the mount's own start job: that is an ordering cycle, and systemd
+    # breaks it by cancelling the mount start.
+    requires = [ "torbox-mount.service" ];
+    after = [ "torbox-mount.service" ];
+    partOf = [ "torbox-mount.service" ];
+    unitConfig = {
+      StartLimitIntervalSec = 0;
+    };
+    serviceConfig = {
+      Restart = lib.mkForce "always";
+      RestartSec = 30;
+    };
     preStart = ''
-      install -d -m 0755 ${dataDir}
+      install -d -m 0755 ${dataDir}/next/channel-config-overlays
+      cat > ${dataDir}/next/channel-config-overlays/default.json <<'EOF'
+      {
+        "version": "https://ersatztv.org/channel/version/0.1.2",
+        "normalization": {
+          "video": {
+            "width": null,
+            "height": null,
+            "bitrate_kbps": 15000,
+            "buffer_kbps": 30000
+          }
+        }
+      }
+      EOF
     '';
   };
 
