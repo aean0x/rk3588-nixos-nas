@@ -22,10 +22,18 @@
 # data dir if the serve did not actually stop, so a failure can
 # neither strand the brain MCP offline nor open a second writer.
 #
-#   sync_freshness        -> gbrain sync --source default
+#   sync_freshness        -> gbrain sync --source <id> (every source)
 #   links_extraction_lag  -> gbrain extract --stale
 #   extract_atoms_backlog -> gbrain dream --phase extract_atoms --drain
-#   cycle_freshness       -> gbrain dream --source default
+#   cycle_freshness       -> gbrain dream --source <id> (every source)
+#
+# The freshness gates are per source. A source the window skips keeps its old
+# stamp and crosses 72 h, so the brain reads stale even while the default
+# source syncs nightly. `sources list --json` is the registry the window walks.
+# Sync never pulls here: each checkout is the only writer on this host, and the
+# gbrain-work remote is private under a token this unit cannot read, so a pull
+# only turns the run partial without moving the anchor. Remote changes arrive
+# through an explicit `gbrain sources refresh`.
 #
 # A source claimed before activation fences classic sync. The window
 # releases that half-state only. It does not deactivate a managed brain.
@@ -157,8 +165,30 @@ print(cmd[len(prefix):])
         run_gbrain "''${apply_args[@]}" || rc=1
       fi
 
-      echo "gbrain-maintenance: sync --source $source_id"
-      run_gbrain sync --source "$source_id" || rc=1
+      # Doctor's freshness gates are per source: a source this window never
+      # touches keeps its stamp and fails `sync_freshness` at 72 h. The
+      # registry is `sources list --json`; a blind window is not a green one.
+      echo "gbrain-maintenance: sources list"
+      sources=$(run_gbrain sources list --json | python3 -c '
+import json, sys
+raw = sys.stdin.read()
+start = raw.find("{")
+if start < 0:
+    raise SystemExit(1)
+for src in json.loads(raw[start:]).get("sources") or []:
+    sid = src.get("id")
+    if sid:
+        print(sid)
+') || sources=
+      if [ -z "$sources" ]; then
+        echo "gbrain-maintenance: sources list returned nothing - refusing a blind window" >&2
+        exit 1
+      fi
+
+      for src in $sources; do
+        echo "gbrain-maintenance: sync --source $src --no-pull"
+        run_gbrain sync --source "$src" --no-pull || rc=1
+      done
 
       echo "gbrain-maintenance: extract --stale"
       run_gbrain extract --stale || rc=1
@@ -172,8 +202,12 @@ print(cmd[len(prefix):])
         echo "gbrain-maintenance: extract_atoms drain failed rc=$drain_rc" >&2
         rc=1
       fi
-      echo "gbrain-maintenance: dream --source $source_id"
-      run_gbrain dream --source "$source_id" || rc=1
+      # A named non-default source runs only the deterministic freshness
+      # phases; default runs the full cycle that stamps last_full_cycle_at.
+      for src in $sources; do
+        echo "gbrain-maintenance: dream --source $src"
+        run_gbrain dream --source "$src" || rc=1
+      done
 
       exit "$rc"
     '';
