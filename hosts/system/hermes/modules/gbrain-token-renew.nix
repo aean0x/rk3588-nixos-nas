@@ -4,15 +4,18 @@
 # client_credentials bearer. The serve still reads
 # `Authorization: Bearer ${GBRAIN_TOKEN}` from the Hermes env file.
 # This timer mints that bearer from the OAuth client in sops and
-# restarts the agent only when the value changes. The client id and
-# secret never go into /run/hermes.env.
+# restarts every long-lived consumer when the value changes: the
+# gateway (`hermes-agent`) and the WebUI (`hermes-webui`). Both expand
+# `${GBRAIN_TOKEN}` from their own `.env` snapshot, taken once at
+# process start, so a rotation either one never sees leaves it on an
+# expired bearer. The client id and secret never go into /run/hermes.env.
 #
 # Every switch rewrites that env file from /run/hermes.env, which has
 # no GBRAIN_TOKEN. hermes-pnp then copies ~/.gbrain/hermes-mcp.token
 # back when the line is missing. That file is the legacy bearer and
 # stays on disk as the rollback. The activation script below mints
 # again after that copy and writes a stamp. The path unit restarts
-# the agent once. It must not mint a second bearer.
+# the consumers once. It must not mint a second bearer.
 {
   config,
   lib,
@@ -35,11 +38,28 @@ let
     from pathlib import Path
 
 
-    def restart_agent():
-        subprocess.run(
-            ["systemctl", "restart", "hermes-agent.service"],
-            check=True,
-        )
+    def restart_consumers():
+        # Both surfaces run the same MCP config, but only the gateway is
+        # restarted by activation. The WebUI loads its .env once at start
+        # (`init_profile_state`) and keeps expanding `''${GBRAIN_TOKEN}` from
+        # that snapshot, so a rotation it never sees leaves every WebUI turn
+        # on the old bearer. `try-restart` leaves a deliberately stopped unit
+        # stopped.
+        units = os.environ.get("RESTART_UNITS", "hermes-agent.service")
+        for unit in units.split():
+            done = subprocess.run(
+                ["systemctl", "try-restart", unit],
+                capture_output=True,
+                text=True,
+            )
+            if done.returncode == 0:
+                continue
+            if "not found" in (done.stderr or "").lower():
+                continue
+            detail = (done.stderr or "").strip()[:200]
+            raise RuntimeError(
+                f"try-restart {unit} failed rc={done.returncode}: {detail}"
+            )
 
 
     def drop_stamp(stamp):
@@ -53,14 +73,14 @@ let
     old = match.group(1).strip() if match else None
     stamp_name = os.environ.get("CHANGED_STAMP") or ""
     stamp = Path(stamp_name) if stamp_name else None
-    skip_restart = os.environ.get("SKIP_AGENT_RESTART") == "1"
+    skip_restart = os.environ.get("SKIP_RESTART") == "1"
     # The path unit woke us because activation just wrote a bearer.
     # Restart the agent so it loads that value. A mint here would
     # rotate it again.
     if stamp is not None and stamp.exists() and not skip_restart:
         drop_stamp(stamp)
         print("restart", "pending")
-        restart_agent()
+        restart_consumers()
         raise SystemExit(0)
 
     cred_dir = Path(os.environ["CREDENTIALS_DIRECTORY"])
@@ -95,7 +115,7 @@ let
         if pending and not skip_restart:
             drop_stamp(stamp)
             print("restart", "expires_in", expires)
-            restart_agent()
+            restart_consumers()
         else:
             print("unchanged", "expires_in", expires)
         raise SystemExit(0)
@@ -119,7 +139,7 @@ let
             stamp.write_text("1\n")
     else:
         drop_stamp(stamp)
-        restart_agent()
+        restart_consumers()
   '';
 in
 {
@@ -132,7 +152,7 @@ in
       if ! CREDENTIALS_DIRECTORY="$cred" \
           HERMES_ENV_FILE=${lib.escapeShellArg envFile} \
           TOKEN_URL=${lib.escapeShellArg tokenUrl} \
-          SKIP_AGENT_RESTART=1 \
+          SKIP_RESTART=1 \
           CHANGED_STAMP=${lib.escapeShellArg changedStamp} \
           ${renew}; then
         echo "archimedes-gbrain-token: mint failed; the timer will retry" >&2
@@ -156,6 +176,9 @@ in
         HERMES_ENV_FILE = envFile;
         TOKEN_URL = tokenUrl;
         CHANGED_STAMP = changedStamp;
+        # try-restart skips a unit that is inactive, and the script skips
+        # one that does not exist (desktop mode has no WebUI unit).
+        RESTART_UNITS = "hermes-agent.service hermes-webui.service";
       };
       path = [ pkgs.systemd ];
       script = ''
@@ -165,7 +188,7 @@ in
 
     # Activation writes the stamp after it replaces the legacy line.
     # The path unit is already running on the next switch, so the
-    # agent restart happens outside the activation script.
+    # consumer restart happens outside the activation script.
     systemd.paths.archimedes-gbrain-token = {
       wantedBy = [ "multi-user.target" ];
       pathConfig = {
