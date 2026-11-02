@@ -15,9 +15,12 @@ let
     in
     "${builtins.elemAt parts 0}.${builtins.elemAt parts 1}.${builtins.elemAt parts 2}.0/${toString settings.network.prefixLength}";
 
+  # `withPlugins` is a fixed-output build (xcaddy + go mod vendor), so its
+  # hash moves whenever the pinned Caddy or nixpkgs Go module graph does:
+  # Caddy 2.11.7 on the 2026-10-30 nixpkgs needs the hash below.
   caddyWithCloudflare = pkgs.caddy.withPlugins {
     plugins = [ "github.com/caddy-dns/cloudflare@v0.2.4" ];
-    hash = "sha256-dQvk6ezY6TQ1J7PjhCXnThF/SqVgPwBO8/RXzHCY+js=";
+    hash = "sha256-tubXIDCJnO2mvdnPlZclwDhNGaeeYLSt7lnni3+pXDo=";
   };
 
   # Build handle blocks for each proxy service

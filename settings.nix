@@ -88,5 +88,5 @@
   stateVersion = "25.11";
 
   # Kernel version (e.g., linuxPackages_6_18, linuxPackages_latest)
-  kernelPackage = "linuxPackages_7_2";
+  kernelPackage = "linuxPackages_7_3";
 }
