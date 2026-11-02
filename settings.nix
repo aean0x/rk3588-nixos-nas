@@ -89,4 +89,9 @@
 
   # Kernel version (e.g., linuxPackages_6_18, linuxPackages_latest)
   kernelPackage = "linuxPackages_7_3";
+
+  # GBrain brain work (takes extraction, query expansion). Non-thinking on
+  # purpose: DeepSeek's thinking mode spends maxTokens on reasoning, so dense
+  # pages truncate at every cap and the phase re-bills them forever.
+  gbrainChatModel = "openrouter:qwen/qwen3-235b-a22b-2507";
 }

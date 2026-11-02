@@ -44,6 +44,7 @@
   config,
   lib,
   pkgs,
+  settings,
   ...
 }:
 let
@@ -235,6 +236,11 @@ in
         }
         // lib.optionalAttrs (gbrainCfg.embeddingDimensions != null) {
           GBRAIN_EMBEDDING_DIMENSIONS = toString gbrainCfg.embeddingDimensions;
+        }
+        # The serve gets the same pair in hosts/system/hermes/default.nix.
+        // {
+          GBRAIN_CHAT_MODEL = settings.gbrainChatModel;
+          GBRAIN_EXPANSION_MODEL = settings.gbrainChatModel;
         };
       serviceConfig = {
         Type = "oneshot";

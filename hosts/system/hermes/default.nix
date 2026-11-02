@@ -98,6 +98,13 @@ in
     gbrain.publicUrl = settings.gbrainPublicUrl;
   };
 
+  # Env outranks the ~/.gbrain/config.json pin, so both the serve and the
+  # window run the same non-thinking chat/expansion model.
+  systemd.services.gbrain-mcp-http.environment = {
+    GBRAIN_CHAT_MODEL = settings.gbrainChatModel;
+    GBRAIN_EXPANSION_MODEL = settings.gbrainChatModel;
+  };
+
   services.hermes-agent = {
     enable = true;
 
