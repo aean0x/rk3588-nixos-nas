@@ -63,9 +63,12 @@ in
     # context.engine = compressor, and would copy models.default into
     # fallback_model — override that on hermes-agent.settings below.
     modelPicker.enable = false;
+    # Fireworks hosts the same DeepSeek-flash class the agent ran on the
+    # native provider: 1M context, key in hermesEnv as FIREWORKS_API_KEY.
+    # The auxiliary lane stays on the native DeepSeek key.
     models.default = {
-      provider = "deepseek";
-      model = "deepseek-flash";
+      provider = "fireworks";
+      model = "accounts/fireworks/models/deepseek-v4p1-flash";
     };
     models.auxiliary = {
       provider = "deepseek";
