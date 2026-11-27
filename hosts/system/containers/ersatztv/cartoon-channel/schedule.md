@@ -16,18 +16,33 @@ Highest first:
 
 ## 2. On-air hours
 
-Server local time.
+Server local time. The channel runs around the clock; the bands keep the night
+calm and the school day quiet without ever leaving dead air.
 
-| Day | Morning | Midday quiet | Evening | Off-air |
-|---|---|---|---|---|
-| Mon-Thu | 07:00-11:30 | 11:30-16:30 | 16:30-19:30 | 19:30-07:00 |
-| Friday | 07:00-11:30 | 11:30-16:30 | 16:30-20:30 | 20:30-07:00 |
-| Saturday | 07:00-12:00 | 12:00-16:30 | 16:30-20:30 (Toonami) | 20:30-07:00 |
-| Sunday | 07:00-11:30 | 11:30-16:30 | 16:30-19:30 | 19:30-07:00 |
+| Band | Hours | Content |
+|---|---|---|
+| Night | 00:00-07:00 | DAWN-ACTION / DAWN-COMEDY alternating, SHORTS at 06:00 and 06:30 |
+| Morning | 07:00-11:30 | as the weekly grid below |
+| Midday | 11:30-16:30 | 90S-FILLER / 90S-ACTION alternating |
+| Afternoon and hotspots | 16:30-19:30 (20:30 Fri/Sat) | as the weekly grid below |
+| Late | 19:30-00:00 (20:30-00:00 Fri/Sat) | Y2K-FILLER / Y2K-ACTION alternating |
 
 ## 3. Weekly grid
 
 Columns: Time, Block, Band (allowed dopamine range for any show placed there), Role.
+Every template fills all 48 half-hour slots. Three strips are shared by all
+days and are listed once:
+
+**Night strip, 00:00-07:00 (every day)**: 00:00-05:30 DAWN-ACTION and
+DAWN-COMEDY alternating, 06:00 and 06:30 SHORTS.
+
+**Midday strip, 11:30-16:30 (every day)**: 90S-FILLER and 90S-ACTION
+alternating every half hour, starting with 90S-FILLER at 11:30.
+
+**Late strip, 19:30-00:00 (Mon-Thu, Sun), 20:30-00:00 (Fri, Sat)**:
+Y2K-FILLER and Y2K-ACTION alternating every half hour, starting with
+Y2K-FILLER.
+
 
 **T-WEEKDAY (Mon-Thu)**
 
@@ -47,9 +62,9 @@ Columns: Time, Block, Band (allowed dopamine range for any show placed there), R
 | 17:30 | Y2K-ACTION | 3 | pre-hotspot |
 | 18:00 | WK-SERIAL | 4 | weekday hotspot (casual serial strip) |
 | 18:30 | HOT-FILLER | 4 | weekday hotspot filler |
-| 19:00 | SHORTS | 1 | cool-down before sign-off |
+| 19:00 | SHORTS | 1 | cool-down |
 
-**T-FRIDAY**: morning rows 07:00-11:00 identical to T-WEEKDAY, then:
+**T-FRIDAY**: morning and midday strips identical to T-WEEKDAY, then:
 
 | Time | Block | Band | Role |
 |---|---|---|---|

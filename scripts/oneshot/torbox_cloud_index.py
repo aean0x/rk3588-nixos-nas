@@ -257,7 +257,95 @@ def submit_candidate(args, row, candidate, entry):
     return torrent_id, None
 
 
-def gate_file(torrent_id, file_id, mount_path, anime):
+def pack_file_count(torrent_id, timeout=180):
+    """Files the provider reports for a submitted torrent, or None on timeout.
+
+    Checked straight after submission: a cached torrent lists its files within
+    seconds, so a movie or a specials reel is rejected before the mount lag
+    ever enters the picture.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        item = next(
+            (t for t in cf.list_torrents() if str(t.get("id")) == str(torrent_id)),
+            None,
+        )
+        if item is not None:
+            files = item.get("files") or []
+            if files:
+                return len(files)
+            if item.get("download_finished"):
+                return 0
+        time.sleep(POLL_INTERVAL)
+    return None
+
+
+def drop_torrent(entry, torrent_id):
+    """Remove a rejected torrent from the account and from the entry."""
+    cf.delete_torrent(torrent_id)
+    entry["torrent_ids"] = [
+        key for key in entry.get("torrent_ids", []) if str(key) != str(torrent_id)
+    ]
+
+
+def repair_tree(args, state, rows_by_show):
+    """Drop links whose target is gone and undersized media sets.
+
+    A rejected pack used to leave its created links behind, so the scanner
+    indexed one or two episodes of a show whose torrent was already deleted.
+    Those dangling links also survive a provider-side deletion. This sweep
+    unlinks anything the mount no longer serves and resets a show whose valid
+    link count cannot fill a block.
+    """
+    removed_links = 0
+    reset = []
+    for show, entry in sorted(state.items()):
+        row = rows_by_show.get(show)
+        if row is None:
+            continue
+        folder = cf.folder_name(show, int(row["year"]))
+        path = os.path.join(args.tree, folder)
+        if not os.path.isdir(path):
+            continue
+        valid = 0
+        for root, _dirs, files in os.walk(path):
+            for name in files:
+                link = os.path.join(root, name)
+                if not os.path.islink(link):
+                    continue
+                target = os.readlink(link).replace(CONTAINER_MOUNT, args.mount, 1)
+                if os.path.exists(target):
+                    valid += 1
+                elif entry.get("status") == "submitted":
+                    # The listing lags the API by up to fifteen minutes; a
+                    # target that is missing now may simply not be published
+                    # yet. Keep the link and let the link phase decide.
+                    valid += 1
+                else:
+                    os.unlink(link)
+                    removed_links += 1
+        if valid == 0:
+            shutil.rmtree(path)
+        if valid < cf.MIN_TORRENT_FILES:
+            # Whatever is here cannot fill a block: a movie, a specials reel,
+            # or the debris of a deleted torrent. Drop it either way.
+            shutil.rmtree(path, ignore_errors=True)
+            if entry.get("status") in ("cloud", "submitted"):
+                for torrent_id in list(entry.get("torrent_ids") or []):
+                    drop_torrent(entry, torrent_id)
+                entry["status"] = "pending"
+                entry["files_ok"] = 0
+                reset.append(show)
+    print(
+        f"repair: removed {removed_links} dangling link(s), reset {len(reset)} show(s)",
+        flush=True,
+    )
+    for show in reset:
+        print(f"    reset {show}", flush=True)
+    return removed_links
+
+
+def gate_file(torrent_id, file_id, mount_path, anime, max_seconds=None):
     """Codec gate one file.
 
     Probe over the provider CDN link first: ffprobe reads HTTP ranges at full
@@ -269,17 +357,23 @@ def gate_file(torrent_id, file_id, mount_path, anime):
             url = cf.request_link(torrent_id, file_id)
         except RuntimeError:
             url = None
-        if url and cf.codec_gate(url, anime):
+        if url and cf.codec_gate(url, anime, max_seconds):
             return True
     # A failed probe over the link is not a codec verdict: the URL can expire
     # or 403. Confirm against the mounted file before rejecting anything.
-    return cf.codec_gate(mount_path, anime)
+    return cf.codec_gate(mount_path, anime, max_seconds)
 
 
 def link_files(args, row, torrent, entry):
     """Gate and link one torrent that is visible on the mount."""
     folder = cf.folder_name(row["show"], int(row["year"]))
     anime = cf.is_anime(row)
+    try:
+        format_min = int(row.get("format_min") or 0)
+    except (TypeError, ValueError):
+        format_min = 0
+    # A 22 or 24 minute show must not accept a feature film as an episode.
+    max_seconds = 50 * 60 if format_min in (22, 24) else None
     directory = resolve_mount_dir(args.mount, torrent)
     if directory is None:
         return False, "not visible on the mount yet"
@@ -310,7 +404,9 @@ def link_files(args, row, torrent, entry):
                 f"{row['show']}: not on mount: {os.path.basename(name)}",
             )
             continue
-        if not gate_file(torrent.get("id"), file_id, os.path.join(args.mount, relative), anime):
+        if not gate_file(
+            torrent.get("id"), file_id, os.path.join(args.mount, relative), anime, max_seconds
+        ):
             cf.log_line(
                 entry,
                 f"{row['show']}: codec gate rejected {os.path.basename(name)}",
@@ -326,9 +422,15 @@ def link_files(args, row, torrent, entry):
     if attempted < cf.MIN_TORRENT_FILES:
         # A movie, a specials reel or a two-file sampler, not a season. Same
         # rule the download path uses; without it a show ends up with one or
-        # two episodes and blocks that starve.
+        # two episodes and blocks that starve. The links made above must go
+        # with the torrent, or the scanner keeps indexing a deleted pack.
+        for destination in created:
+            try:
+                os.unlink(destination)
+            except OSError:
+                pass
         for torrent_id in submitted:
-            cf.delete_torrent(torrent_id)
+            drop_torrent(entry, torrent_id)
         entry["status"] = "pending"
         return False, f"only {attempted} files, not a season"
     if missing == attempted:
@@ -343,7 +445,7 @@ def link_files(args, row, torrent, entry):
             except OSError:
                 pass
         for torrent_id in submitted:
-            cf.delete_torrent(torrent_id)
+            drop_torrent(entry, torrent_id)
         entry["status"] = "pending"
         return False, f"only {passed}/{attempted} files passed the gate"
     entry["files_ok"] = passed
@@ -384,6 +486,11 @@ def main(argv=None):
         help="also revisit shows already marked cloud and fill missing links",
     )
     parser.add_argument(
+        "--repair",
+        action="store_true",
+        help="first drop dangling links and undersized packs, then run the phase",
+    )
+    parser.add_argument(
         "--phase",
         choices=("submit", "link", "all"),
         default="all",
@@ -405,6 +512,9 @@ def main(argv=None):
         return 1
     if not args.dry_run:
         os.makedirs(args.tree, exist_ok=True)
+    if args.repair and not args.dry_run:
+        repair_tree(args, state, by_show)
+        cf.save_state(args.state, state)
 
     totals = {
         "submitted": 0,
@@ -437,6 +547,12 @@ def main(argv=None):
                 units = cf.build_units(
                     row, cf.order_candidates(cf.discover_candidates(row, imdb_id))
                 )
+                tried = {
+                    str(value).lower() for value in entry.get("tried_hashes") or []
+                }
+                units = [
+                    unit for unit in units if str(unit["hash"]).lower() not in tried
+                ]
             except Exception as exc:  # provider 5xx, DNS, timeout: keep going
                 cf.log_line(entry, f"{show}: discovery failed: {exc}")
                 print(f"{show}: discovery failed: {exc}", flush=True)
@@ -472,8 +588,20 @@ def main(argv=None):
                 except Exception as exc:  # provider 5xx, DNS, timeout
                     torrent_id, error = None, str(exc)
                 if torrent_id:
+                    count = pack_file_count(torrent_id)
+                    if count is not None and count < cf.MIN_TORRENT_FILES:
+                        # A movie or specials reel: drop it here, while the
+                        # provider metadata is fresh, instead of waiting out
+                        # the mount lag for a link phase that would reject it.
+                        cf.log_line(
+                            entry,
+                            f"{show}: pack has {count} files (minimum "
+                            f"{cf.MIN_TORRENT_FILES}), next candidate",
+                        )
+                        drop_torrent(entry, torrent_id)
+                        continue
                     totals["submitted"] += 1
-                    print(f"{show}: submitted {torrent_id}", flush=True)
+                    print(f"{show}: submitted {torrent_id} ({count} files)", flush=True)
                     break
                 cf.log_line(entry, f"{show}: candidate rejected: {error}")
             else:

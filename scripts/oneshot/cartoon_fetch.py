@@ -100,6 +100,10 @@ REJECT_TOKENS = {
     "specials",
     "movie",
     "filme",
+    "ova",
+    "oad",
+    "recap",
+    "compilation",
 }
 # Filled from the catalogue: a pack that names another catalogued show is a
 # multi-show bundle and must not land in this show's folder.
@@ -331,6 +335,11 @@ def candidate_score(row, cand):
         score += 20
     if tokens & {"flac", "dts", "truehd", "opus", "lpcm", "pcm"}:
         score -= 30
+    letters = [char for char in cand["raw_title"] if char.isalpha()]
+    if letters and sum(ord(char) > 127 for char in letters) / len(letters) > 0.3:
+        # Cyrillic or CJK release names are almost always a dub the audio gate
+        # will reject; keep them as a fallback, but behind English candidates.
+        score -= 40
     seeders = cand.get("seeders") or cand.get("last_known_seeders") or 0
     score += min(seeders, 50) / 5
     return score
@@ -785,7 +794,7 @@ def submit_torrent(candidate, name):
     return None, "createtorrent returned no torrent_id"
 
 
-def codec_gate(path, anime):
+def codec_gate(path, anime, max_seconds=None):
     try:
         result = subprocess.run(
             [
@@ -793,7 +802,7 @@ def codec_gate(path, anime):
                 "-v",
                 "error",
                 "-show_entries",
-                "stream=codec_type,codec_name,profile,pix_fmt:stream_tags=language",
+                "stream=codec_type,codec_name,profile,pix_fmt:stream_tags=language:format=duration",
                 "-of",
                 "json",
                 str(path),
@@ -807,9 +816,10 @@ def codec_gate(path, anime):
     if result.returncode != 0:
         return False
     try:
-        streams = json.loads(result.stdout or "{}").get("streams") or []
+        payload = json.loads(result.stdout or "{}")
     except json.JSONDecodeError:
         return False
+    streams = payload.get("streams") or []
     videos = [stream for stream in streams if stream.get("codec_type") == "video"]
     audios = [stream for stream in streams if stream.get("codec_type") == "audio"]
     if not videos or not audios:
@@ -825,6 +835,16 @@ def codec_gate(path, anime):
             return False
     else:
         return False
+    tags = {
+        str((stream.get("tags") or {}).get("language") or "").lower()
+        for stream in audios
+    }
+    tags.discard("")
+    if tags and not (tags & {"eng", "en", "und"}):
+        # Every track carries a language and none of them is English: a dub
+        # the panel would play in Russian or Ukrainian. Untagged releases keep
+        # the benefit of the doubt and fall through.
+        return False
     tagged = [
         stream
         for stream in audios
@@ -837,6 +857,14 @@ def codec_gate(path, anime):
         if anime and len(audios) >= 2:
             return False
         chosen = audios[0]
+    if max_seconds is not None:
+        try:
+            duration = float(payload.get("format", {}).get("duration") or 0)
+        except (TypeError, ValueError):
+            duration = 0
+        if duration > max_seconds:
+            # A feature film in a 22-minute show pack is not an episode.
+            return False
     return chosen.get("codec_name") in {"aac", "ac3", "eac3", "mp3"}
 
 

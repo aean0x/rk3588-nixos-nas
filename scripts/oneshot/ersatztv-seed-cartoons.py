@@ -433,8 +433,6 @@ LIBRARY_PATHS = (
 SMART_COLLECTIONS = {
     "BRK-CN": "type:other_video AND (tag:cn OR tag:musicbreaks)",
     "BRK-TOONAMI": "type:other_video AND (tag:toonami OR tag:musicbreaks)",
-    "QUIET": "type:other_video AND tag:quiet",
-    "OFFAIR": "type:other_video AND tag:offair",
 }
 
 ROTATIONS = (
@@ -463,9 +461,6 @@ ROTATION_FALLBACK = {
     "R-HOT-FILLER": "R-SATAM",
     "R-SUN-FAVS": "R-Y2K-FILLER",
 }
-
-# BlockItems per rotation collection (a 30 minute slot of 11 minute shows needs 3).
-ROTATION_ITEMS = {"R-SHORTS": 3}
 
 DEDICATED_BLOCKS = (
     "WK-SERIAL",
@@ -506,8 +501,46 @@ ALTERNATES = {
 
 # Weekly grid (schedule.md section 3): (StartTime, Block, Band). Band is the
 # dopamine range a show may have in that slot, None for an exempt slot.
+#
+# The channel is on air around the clock. The night and midday rows keep the
+# original low-dopamine intent (calm overnight, calm while school is in) but
+# air catalogue episodes instead of dead air, so nothing but bumps fills gaps.
+NIGHT_ROWS = [
+    (
+        f"{hour:02d}:{minute:02d}:00",
+        "DAWN-ACTION" if (hour * 2 + minute // 30) % 2 == 0 else "DAWN-COMEDY",
+        (1, 1),
+    )
+    for hour in range(6)
+    for minute in (0, 30)
+] + [
+    ("06:00:00", "SHORTS", (1, 1)),
+    ("06:30:00", "SHORTS", (1, 1)),
+]
+
+MIDDAY_ROWS = [
+    (time, "90S-FILLER" if index % 2 == 0 else "90S-ACTION", (2, 2))
+    for index, time in enumerate(
+        ["11:30:00"]
+        + [f"{hour:02d}:{minute:02d}:00" for hour in range(12, 16) for minute in (0, 30)]
+        + ["16:00:00"]
+    )
+]
+
+LATE_ROWS = [
+    (
+        time,
+        "Y2K-FILLER" if index % 2 == 0 else "Y2K-ACTION",
+        (2, 3) if index % 2 == 0 else (3, 3),
+    )
+    for index, time in enumerate(
+        ["19:30:00"]
+        + [f"{hour:02d}:{minute:02d}:00" for hour in range(20, 24) for minute in (0, 30)]
+    )
+]
+
 TEMPLATE_GRID = {
-    "T-WEEKDAY": [
+    "T-WEEKDAY": NIGHT_ROWS + [
         ("07:00:00", "DAWN-ACTION", (1, 1)),
         ("07:30:00", "DAWN-ACTION", (1, 1)),
         ("08:00:00", "SHORTS", (1, 1)),
@@ -517,15 +550,16 @@ TEMPLATE_GRID = {
         ("10:00:00", "Y2K-FILLER", (2, 3)),
         ("10:30:00", "HOT-FILLER", (4, 4)),
         ("11:00:00", "HOT-FILLER", (4, 4)),
+    ] + MIDDAY_ROWS + [
         ("16:30:00", "90S-ACTION", (2, 2)),
         ("17:00:00", "Y2K-FILLER", (2, 3)),
         ("17:30:00", "Y2K-ACTION", (3, 3)),
         ("18:00:00", "WK-SERIAL", (4, 4)),
         ("18:30:00", "HOT-FILLER", (4, 4)),
         ("19:00:00", "SHORTS", (1, 1)),
-    ],
+    ] + LATE_ROWS,
     # Morning rows 07:00-11:00 are identical to T-WEEKDAY.
-    "T-FRIDAY": [
+    "T-FRIDAY": NIGHT_ROWS + [
         ("07:00:00", "DAWN-ACTION", (1, 1)),
         ("07:30:00", "DAWN-ACTION", (1, 1)),
         ("08:00:00", "SHORTS", (1, 1)),
@@ -535,6 +569,7 @@ TEMPLATE_GRID = {
         ("10:00:00", "Y2K-FILLER", (2, 3)),
         ("10:30:00", "HOT-FILLER", (4, 4)),
         ("11:00:00", "HOT-FILLER", (4, 4)),
+    ] + MIDDAY_ROWS + [
         ("16:30:00", "90S-ACTION", (2, 2)),
         ("17:00:00", "Y2K-FILLER", (2, 3)),
         ("17:30:00", "Y2K-ACTION", (3, 3)),
@@ -543,8 +578,8 @@ TEMPLATE_GRID = {
         ("19:00:00", "FRI-SERIAL", (4, 5)),
         ("19:30:00", "FRI-SERIAL", (4, 5)),
         ("20:00:00", "DAWN-COMEDY", (1, 1)),
-    ],
-    "T-SATURDAY": [
+    ] + LATE_ROWS[2:],
+    "T-SATURDAY": NIGHT_ROWS + [
         ("07:00:00", "DAWN-ACTION", (1, 1)),
         ("07:30:00", "DAWN-COMEDY", (1, 1)),
         ("08:00:00", "90S-ACTION", (2, 2)),
@@ -555,6 +590,7 @@ TEMPLATE_GRID = {
         ("10:30:00", "HOT-FILLER", (4, 4)),
         ("11:00:00", "HOT-FILLER", (4, 4)),
         ("11:30:00", "SHORTS", (1, 1)),
+    ] + MIDDAY_ROWS[1:] + [
         ("16:30:00", "TOON-1", (4, 4)),
         ("17:00:00", "TOON-2", (4, 4)),
         ("17:30:00", "TOON-3", (4, 4)),
@@ -563,8 +599,8 @@ TEMPLATE_GRID = {
         ("19:00:00", "SAT-FAV", None),
         ("19:30:00", "SAT-FAV", None),
         ("20:00:00", "FAMILY-NIGHT", None),
-    ],
-    "T-SUNDAY": [
+    ] + LATE_ROWS[2:],
+    "T-SUNDAY": NIGHT_ROWS + [
         ("07:00:00", "SHORTS", (1, 1)),
         ("07:30:00", "DAWN-ACTION", (1, 1)),
         ("08:00:00", "90S-FILLER", (2, 2)),
@@ -574,6 +610,7 @@ TEMPLATE_GRID = {
         ("10:00:00", "SUN-3", None),
         ("10:30:00", "SUN-3", None),
         ("11:00:00", "SUN-FAVS", None),
+    ] + MIDDAY_ROWS + [
         # Same six rows as T-WEEKDAY 16:30-19:00.
         ("16:30:00", "90S-ACTION", (2, 2)),
         ("17:00:00", "Y2K-FILLER", (2, 3)),
@@ -581,40 +618,33 @@ TEMPLATE_GRID = {
         ("18:00:00", "WK-SERIAL", (4, 4)),
         ("18:30:00", "HOT-FILLER", (4, 4)),
         ("19:00:00", "SHORTS", (1, 1)),
-    ],
+    ] + LATE_ROWS,
 }
 
-# Deco windows (schedule.md section 2). Time outside them falls back to the
-# playout default deco, DECO-OFFAIR.
+# Deco windows (schedule.md section 2). The channel airs around the clock, so
+# every template covers the whole day: network bumpers between episodes, and
+# the Toonami bumper pool on Saturday evening.
 DECO_WINDOWS = {
     "DT-STANDARD": [
-        ("07:00:00", "11:30:00", "DECO-CN"),
-        ("11:30:00", "16:30:00", "DECO-QUIET"),
-        ("16:30:00", "19:30:00", "DECO-CN"),
+        ("00:00:00", "23:59:59", "DECO-CN"),
     ],
     "DT-FRIDAY": [
-        ("07:00:00", "11:30:00", "DECO-CN"),
-        ("11:30:00", "16:30:00", "DECO-QUIET"),
-        ("16:30:00", "20:30:00", "DECO-CN"),
+        ("00:00:00", "23:59:59", "DECO-CN"),
     ],
     "DT-SATURDAY": [
-        ("07:00:00", "12:00:00", "DECO-CN"),
-        ("12:00:00", "16:30:00", "DECO-QUIET"),
+        ("00:00:00", "16:30:00", "DECO-CN"),
         ("16:30:00", "20:30:00", "DECO-TOONAMI"),
+        ("20:30:00", "23:59:59", "DECO-CN"),
     ],
 }
 
 # Deco -> (default filler mode, filler collection type, filler smart collection,
 # trim to fit, dead air mode, dead air collection type, dead air smart collection).
 DECO_SPECS = {
-    "DECO-OFFAIR": (DECO_MODE_DISABLE, COLLECTION_TYPE_COLLECTION, None, 0,
-                    DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "OFFAIR"),
     "DECO-CN": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-CN", 1,
                 DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
     "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TOONAMI", 1,
                      DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
-    "DECO-QUIET": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "QUIET", 1,
-                   DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "QUIET"),
 }
 
 # PlayoutTemplate rows: (Index, DaysOfWeek, Template, DecoTemplate).
@@ -920,8 +950,9 @@ def resolve_catalogue(rows, index):
         row["available"] = True
         row["title"] = record["title"]
         durations = record.get("durations") or []
+        row["median_seconds"] = median(durations) if durations else None
         if row["format_min"] in (22, 24) and durations:
-            average = median(durations)
+            average = row["median_seconds"]
             row["segment"] = average is not None and average < 15 * 60
     return rows
 
@@ -945,6 +976,29 @@ def block_bands():
                 low, high = bands[block]
                 bands[block] = (min(low, band[0]), max(high, band[1]))
     return bands
+
+
+# A dedicated block with no available content would leave its slot empty, and
+# the deco would drop twelve bumpers there. Fill the slot with the rotation
+# that matches its band instead.
+FALLBACK_ORDER = {
+    None: ("HOT-FILLER", "Y2K-FILLER", "90S-FILLER", "DAWN-COMEDY"),
+    (1, 1): ("DAWN-ACTION", "DAWN-COMEDY", "SHORTS", "90S-FILLER"),
+    (1, 2): ("DAWN-COMEDY", "DAWN-ACTION", "90S-FILLER"),
+    (2, 2): ("90S-FILLER", "90S-ACTION", "DAWN-COMEDY"),
+    (2, 3): ("Y2K-FILLER", "90S-FILLER", "Y2K-ACTION"),
+    (3, 3): ("Y2K-ACTION", "Y2K-FILLER", "90S-ACTION"),
+    (3, 4): ("SATAM", "Y2K-ACTION", "Y2K-FILLER"),
+    (4, 4): ("HOT-FILLER", "SATAM", "Y2K-ACTION"),
+    (4, 5): ("HOT-FILLER", "Y2K-ACTION"),
+}
+
+
+def fallback_block(band, block_ids):
+    for name in FALLBACK_ORDER.get(band, FALLBACK_ORDER[None]):
+        if name in block_ids:
+            return name
+    return next(iter(block_ids), None)
 
 
 # --- upsert helpers (by name / number, never delete-and-recreate) -----------
@@ -1289,19 +1343,30 @@ def phase_schedule(db_path, etv, catalogue_path, service_control):
 
 
 def plan_rotations(catalogue):
-    """Rotation name -> available, non-segment members (catalogue order)."""
+    """Rotation name -> available members and the items a 30-minute block needs.
+
+    Segment shows (11-minute episodes) stay in the rotation: a 30-minute block
+    plays one episode and the deco fills the rest, exactly as a 22-minute show
+    does. Dropping them left a third of the catalogue off air.
+    """
     members = {}
+    items = {}
     for name in ROTATIONS:
-        picked = []
-        for row in catalogue:
-            if row["role"] != name or not row["available"]:
-                continue
-            if row["segment"]:
-                warn(f"{row['show']}: segment files")
-                continue
-            picked.append(row)
+        picked = [
+            row for row in catalogue if row["role"] == name and row["available"]
+        ]
         members[name] = picked
-    return members
+        durations = [
+            row["median_seconds"] for row in picked if row.get("median_seconds")
+        ]
+        average = median(durations) if durations else None
+        if average is None:
+            items[name] = 1
+        else:
+            # A slot is 30 minutes; never schedule past it. 11-minute shows get
+            # two items, 22-minute shows one, and the deco fills the remainder.
+            items[name] = max(1, int(29 * 60 // average))
+    return members, items
 
 
 def plan_dedicated(catalogue, bands):
@@ -1359,7 +1424,7 @@ def write_schedule(conn, catalogue):
         name: upsert_smart_collection(conn, name, query)
         for name, query in SMART_COLLECTIONS.items()
     }
-    rotations = plan_rotations(catalogue)
+    rotations, rotation_items = plan_rotations(catalogue)
     dedicated = plan_dedicated(catalogue, bands)
 
     # Collections + items.
@@ -1370,7 +1435,9 @@ def write_schedule(conn, catalogue):
         collection_ids[name] = collection_id
         members = rotations[name]
         source = name
-        if len(members) < 3:
+        if not members:
+            # Only an empty rotation falls back; two or three shows still fill
+            # slots, and dropping them would take them off air entirely.
             source = ROTATION_FALLBACK[name]
         conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
         for row in members:
@@ -1385,7 +1452,7 @@ def write_schedule(conn, catalogue):
             "members": members,
             "source": source,
             "fallback_members": rotations[source] if source != name else None,
-            "items": ROTATION_ITEMS.get(name, 1),
+            "items": rotation_items[source],
         }
 
     # Blocks + items (the block drops the collection's R- prefix).
@@ -1416,15 +1483,30 @@ def write_schedule(conn, catalogue):
         block_id = upsert_block(conn, block_group_id, name, now)
         block_ids[name] = block_id
         conn.execute('DELETE FROM "BlockItem" WHERE "BlockId" = ?', (block_id,))
-        item_count = 2 if row["segment"] else 1
+        # A single-show collection, not a TelevisionShow item: the collection
+        # enumerator is the path known to fill blocks on this build, and with
+        # one member it still plays the show in season/episode order.
+        serial_name = f"C-{name}"
+        serial_id = upsert_collection(conn, serial_name)
+        conn.execute(
+            'DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (serial_id,)
+        )
+        conn.execute(
+            '''INSERT INTO "CollectionItem" ("CollectionId", "MediaItemId", "CustomIndex")
+               VALUES (?, ?, NULL)''',
+            (serial_id, row["show_id"]),
+        )
+        # One item: a second identical item would replay the same episode.
+        # A short episode simply leaves the rest of the block to the deco.
+        item_count = 1
         for index in range(1, item_count + 1):
             insert_block_item(
                 conn,
                 block_id,
                 index,
-                COLLECTION_TYPE_TELEVISION_SHOW,
+                COLLECTION_TYPE_COLLECTION,
+                serial_id,
                 None,
-                row["show_id"],
                 PLAYBACK_ORDER_SEASON_EPISODE,
             )
         dedicated[name] = dict(row, block_id=block_id, items=item_count)
@@ -1438,13 +1520,17 @@ def write_schedule(conn, catalogue):
         template_ids[name] = template_id
         conn.execute('DELETE FROM "TemplateItem" WHERE "TemplateId" = ?', (template_id,))
         written = 0
-        for start, block, _band in rows:
-            if block not in block_ids:
-                continue
+        for start, block, band in rows:
+            target = block
+            if target not in block_ids:
+                target = fallback_block(band, block_ids)
+                if target is None:
+                    continue
+                warn(f"{name} {start}: {block} has no content, airs {target}")
             conn.execute(
                 '''INSERT INTO "TemplateItem" ("TemplateId", "BlockId", "StartTime")
                    VALUES (?, ?, ?)''',
-                (template_id, block_ids[block], start),
+                (template_id, block_ids[target], start),
             )
             written += 1
         template_plan[name] = {"items": written, "rows": len(rows)}
@@ -1481,7 +1567,13 @@ def write_schedule(conn, catalogue):
     channel = ensure_channel(conn, now)
 
     # Playout + playout templates.
-    playout = ensure_playout(conn, channel["id"], deco_ids["DECO-OFFAIR"])
+    playout = ensure_playout(conn, channel["id"], deco_ids["DECO-CN"])
+    # BlockItem ids change on every reseed, so the history they carry is stale:
+    # its keys point at old ids and every enumerator exhausts, which fills the
+    # channel with bumpers. The playout is rebuilt from scratch on restart.
+    for table in ("PlayoutItemGraphicsElement", "PlayoutItemWatermark", "PlayoutItem"):
+        conn.execute(f'DELETE FROM "{table}" WHERE "PlayoutId" = ?', (playout["id"],))
+    conn.execute('DELETE FROM "PlayoutHistory" WHERE "PlayoutId" = ?', (playout["id"],))
     conn.execute('DELETE FROM "PlayoutTemplate" WHERE "PlayoutId" = ?', (playout["id"],))
     for index, days, template_name, deco_template_name in PLAYOUT_TEMPLATES:
         conn.execute(
@@ -1607,7 +1699,7 @@ def print_summary(db_path, catalogue_path, summary):
         )
         if plan["source"] != plan["collection"]:
             line += (
-                f"; fewer than 3 shows, so it airs the fallback collection "
+                f"; no shows, so it airs the fallback collection "
                 f"{plan['source']} ({len(plan['fallback_members'])} show(s))"
             )
         print(line)
