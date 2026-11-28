@@ -266,8 +266,13 @@ def pack_file_count(torrent_id, timeout=180):
     """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        try:
+            torrents = cf.list_torrents()
+        except Exception:  # provider 5xx or maintenance page
+            time.sleep(POLL_INTERVAL)
+            continue
         item = next(
-            (t for t in cf.list_torrents() if str(t.get("id")) == str(torrent_id)),
+            (t for t in torrents if str(t.get("id")) == str(torrent_id)),
             None,
         )
         if item is not None:
@@ -281,8 +286,17 @@ def pack_file_count(torrent_id, timeout=180):
 
 
 def drop_torrent(entry, torrent_id):
-    """Remove a rejected torrent from the account and from the entry."""
-    cf.delete_torrent(torrent_id)
+    """Remove a rejected torrent from the account and from the entry.
+
+    The provider answers 500 during maintenance windows; a failed delete must
+    not abort the run, because the link sweep and the submit loop have already
+    moved on. The entry is cleared either way, so a later pass will not reuse
+    the id.
+    """
+    try:
+        cf.delete_torrent(torrent_id)
+    except Exception as exc:  # provider 5xx, DNS, timeout
+        cf.log_line(entry, f"delete {torrent_id} failed: {exc}")
     entry["torrent_ids"] = [
         key for key in entry.get("torrent_ids", []) if str(key) != str(torrent_id)
     ]
