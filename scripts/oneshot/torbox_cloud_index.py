@@ -24,6 +24,7 @@ Run on the NAS:
         python3 torbox_cloud_index.py --catalogue catalogue.csv --dry-run
 """
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -42,8 +43,6 @@ CONTAINER_MOUNT = "/media/torbox"
 # Shows come from the mount only, so a locally downloaded show is still a
 # cloud candidate: `done` must not block it.
 SKIP_STATUSES = {"cloud"}
-# A pack that mostly fails the gate is the wrong pack; try the next candidate.
-MIN_PASS_RATIO = 0.8
 # Consecutive per-show failures mean the provider is down, not the shows.
 MAX_FAILURE_STREAK = 5
 READY_TIMEOUT = 600
@@ -359,7 +358,7 @@ def repair_tree(args, state, rows_by_show):
     return removed_links
 
 
-def gate_file(torrent_id, file_id, mount_path, anime, max_seconds=None):
+def gate_file(torrent_id, file_id, mount_path, anime, max_seconds=None, min_height=None):
     """Codec gate one file.
 
     Probe over the provider CDN link first: ffprobe reads HTTP ranges at full
@@ -371,11 +370,11 @@ def gate_file(torrent_id, file_id, mount_path, anime, max_seconds=None):
             url = cf.request_link(torrent_id, file_id)
         except RuntimeError:
             url = None
-        if url and cf.codec_gate(url, anime, max_seconds):
+        if url and cf.codec_gate(url, anime, max_seconds, min_height):
             return True
     # A failed probe over the link is not a codec verdict: the URL can expire
     # or 403. Confirm against the mounted file before rejecting anything.
-    return cf.codec_gate(mount_path, anime, max_seconds)
+    return cf.codec_gate(mount_path, anime, max_seconds, min_height)
 
 
 def link_files(args, row, torrent, entry):
@@ -386,8 +385,10 @@ def link_files(args, row, torrent, entry):
         format_min = int(row.get("format_min") or 0)
     except (TypeError, ValueError):
         format_min = 0
-    # A 22 or 24 minute show must not accept a feature film as an episode.
+    # A 22 or 24 minute show must not accept a feature film as an episode,
+    # and the channel keeps a 480-line floor for anything it links.
     max_seconds = 50 * 60 if format_min in (22, 24) else None
+    min_height = 480
     directory = resolve_mount_dir(args.mount, torrent)
     if directory is None:
         return False, "not visible on the mount yet"
@@ -419,7 +420,12 @@ def link_files(args, row, torrent, entry):
             )
             continue
         if not gate_file(
-            torrent.get("id"), file_id, os.path.join(args.mount, relative), anime, max_seconds
+            torrent.get("id"),
+            file_id,
+            os.path.join(args.mount, relative),
+            anime,
+            max_seconds,
+            min_height,
         ):
             cf.log_line(
                 entry,
@@ -452,7 +458,8 @@ def link_files(args, row, torrent, entry):
         # leave the show submitted; a later pass will link it.
         return False, "not on mount yet"
     rejected = attempted - passed - missing
-    if rejected and passed / attempted < MIN_PASS_RATIO:
+    if rejected and passed < cf.MIN_TORRENT_FILES:
+        # Almost nothing survived the gate: a wrong pack, not a partial one.
         for destination in created:
             try:
                 os.unlink(destination)
@@ -462,6 +469,15 @@ def link_files(args, row, torrent, entry):
             drop_torrent(entry, torrent_id)
         entry["status"] = "pending"
         return False, f"only {passed}/{attempted} files passed the gate"
+    if rejected:
+        # A mixed pack (some seasons encoded beyond the gate): keep what
+        # passed instead of deleting the torrent, which took the whole show
+        # off the channel.
+        cf.log_line(
+            entry,
+            f"{row['show']}: {rejected} file(s) below the gate, kept "
+            f"{passed}/{attempted}",
+        )
     entry["files_ok"] = passed
     entry["files_failed"] = rejected
     entry["bytes"] = 0
@@ -505,6 +521,12 @@ def main(argv=None):
         help="first drop dangling links and undersized packs, then run the phase",
     )
     parser.add_argument(
+        "--reset-show",
+        action="append",
+        default=[],
+        help="drop a show\x27s links, torrents and tried hashes before the phase",
+    )
+    parser.add_argument(
         "--phase",
         choices=("submit", "link", "all"),
         default="all",
@@ -512,6 +534,14 @@ def main(argv=None):
         "link: gate and symlink torrents the mount already shows; all: both",
     )
     args = parser.parse_args(argv)
+
+    lock_path = os.path.join(os.path.dirname(args.state), ".index.lock")
+    lock_handle = open(lock_path, "w")
+    try:
+        fcntl.flock(lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("ERROR: another indexer run holds the lock; refusing to race it")
+        return 3
 
     if shutil.which(cf.FFPROBE) is None:
         print(f"ERROR: {cf.FFPROBE} is not on PATH; run under nixpkgs#ffmpeg-headless")
@@ -526,6 +556,23 @@ def main(argv=None):
         return 1
     if not args.dry_run:
         os.makedirs(args.tree, exist_ok=True)
+    if args.reset_show and not args.dry_run:
+        for show in args.reset_show:
+            entry = cf.entry_for(state, show)
+            row = by_show.get(show)
+            if row is not None:
+                folder = cf.folder_name(show, int(row["year"]))
+                shutil.rmtree(os.path.join(args.tree, folder), ignore_errors=True)
+            # Keep torrent_ids: the pack already submitted for this show is
+            # the one the link phase must use. Deleting it here left the show
+            # pending with no source at all. Account copies are removed by
+            # hand or by the next rejected-candidate path.
+            entry["status"] = "pending"
+            entry["files_ok"] = 0
+            entry["files_failed"] = 0
+            entry["tried_hashes"] = []
+            print(f"reset {show}", flush=True)
+        cf.save_state(args.state, state)
     if args.repair and not args.dry_run:
         repair_tree(args, state, by_show)
         cf.save_state(args.state, state)

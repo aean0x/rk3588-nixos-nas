@@ -431,9 +431,19 @@ LIBRARY_PATHS = (
 )
 
 SMART_COLLECTIONS = {
+    # Gaps play music videos, not a pile of bumpers: the deco fills the slot
+    # remainder with whole videos and trims the last one.
+    "MV": "type:music_video",
+    # Reels: a rendered bumper -> music video -> music video -> bumper break.
+    # One item fills an eight-minute gap, so the channel never stacks bumpers.
+    "BRK-REEL": "type:other_video AND tag:breakreel",
     "BRK-CN": "type:other_video AND (tag:cn OR tag:musicbreaks)",
     "BRK-TOONAMI": "type:other_video AND (tag:toonami OR tag:musicbreaks)",
 }
+
+# Filler pool for gaps between episodes. BRK-REEL once the reels are
+# indexed; MV is the music-video pool before that.
+FILLER_COLLECTION = os.environ.get("BREAK_FILLER", "BRK-REEL")
 
 ROTATIONS = (
     "R-DAWN-ACTION",
@@ -641,9 +651,9 @@ DECO_WINDOWS = {
 # Deco -> (default filler mode, filler collection type, filler smart collection,
 # trim to fit, dead air mode, dead air collection type, dead air smart collection).
 DECO_SPECS = {
-    "DECO-CN": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-CN", 1,
+    "DECO-CN": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, FILLER_COLLECTION, 1,
                 DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
-    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TOONAMI", 1,
+    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, FILLER_COLLECTION, 1,
                      DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
 }
 
@@ -1345,17 +1355,22 @@ def phase_schedule(db_path, etv, catalogue_path, service_control):
 def plan_rotations(catalogue):
     """Rotation name -> available members and the items a 30-minute block needs.
 
-    Segment shows (11-minute episodes) stay in the rotation: a 30-minute block
-    plays one episode and the deco fills the rest, exactly as a 22-minute show
-    does. Dropping them left a third of the catalogue off air.
+    A show whose episodes run well under the slot length cannot sit in a
+    rotation of 22-minute shows: one 7-minute episode there leaves 23 minutes
+    for the deco. Those rows all air in the SHORTS rotation instead, which
+    schedules enough items to fill the slot.
     """
-    members = {}
+    members = {name: [] for name in ROTATIONS}
+    for row in catalogue:
+        if not row["available"]:
+            continue
+        name = row["role"]
+        if row.get("segment") and name in members:
+            name = "R-SHORTS"
+        if name in members:
+            members[name].append(row)
     items = {}
-    for name in ROTATIONS:
-        picked = [
-            row for row in catalogue if row["role"] == name and row["available"]
-        ]
-        members[name] = picked
+    for name, picked in members.items():
         durations = [
             row["median_seconds"] for row in picked if row.get("median_seconds")
         ]
@@ -1363,8 +1378,7 @@ def plan_rotations(catalogue):
         if average is None:
             items[name] = 1
         else:
-            # A slot is 30 minutes; never schedule past it. 11-minute shows get
-            # two items, 22-minute shows one, and the deco fills the remainder.
+            # A slot is 30 minutes; never schedule past it.
             items[name] = max(1, int(29 * 60 // average))
     return members, items
 

@@ -115,7 +115,15 @@ Y2K-FILLER.
 | 11:00 | SUN-FAVS | exempt | Sunday favourites |
 | 16:30-19:00 | same six rows as T-WEEKDAY 16:30-19:00 | | |
 
-## 4. Block contents at launch
+## 4. Breaks
+
+Gaps between episodes are break reels, never a stack of bumpers. A reel is
+`cn_breakreels.py`: one CN bumper, three music videos, one CN bumper,
+rendered once at 1280x720 H.264 8-bit + AAC. The deco filler points at the
+reel collection (`tag:breakreel`), so an eight-minute gap plays one reel and
+a longer gap trims a second; bumper-to-bumper seams cannot happen.
+
+## 5. Block contents at launch
 
 | Block | Source | Launch content | Alternates (first available in band wins) |
 |---|---|---|---|
@@ -138,7 +146,7 @@ Y2K-FILLER.
 A show that is in a dedicated block is watched as a serial, in episode order. A rotation is
 shuffled, so any member can follow any other. One show never lives in two places.
 
-## 5. Rules
+## 6. Rules
 
 1. A show lives in exactly one block or rotation. Sunday-favourite shows (roles SUN-1, SUN-2, SUN-3,
    R-SUN-FAVS) never appear anywhere else; that is what makes Sunday special.

@@ -744,16 +744,36 @@ def create_torrent(magnet, name):
 
 
 def list_torrents():
-    payload = api_call("GET", TORBOX_API + "/mylist?bypass_cache=true")
-    data = payload.get("data")
-    if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        for key in ("torrents", "data"):
-            inner = data.get(key)
-            if isinstance(inner, list):
-                return inner
-    return []
+    """Every torrent in the account.
+
+    The endpoint caps a page at 1000 items and answers no total, so keep
+    asking with an offset until a short page arrives. A single page made
+    lookups miss everything past the first thousand: reuse-by-hash and the
+    link phase then treated a present torrent as deleted.
+    """
+    page_size = 1000
+    collected = []
+    offset = 0
+    while True:
+        payload = api_call(
+            "GET",
+            TORBOX_API + f"/mylist?bypass_cache=true&offset={offset}&limit={page_size}",
+        )
+        data = payload.get("data")
+        if not isinstance(data, list):
+            if isinstance(data, dict):
+                for key in ("torrents", "data"):
+                    inner = data.get(key)
+                    if isinstance(inner, list):
+                        data = inner
+                        break
+            if not isinstance(data, list):
+                break
+        collected.extend(data)
+        if len(data) < page_size:
+            break
+        offset += page_size
+    return collected
 
 
 def request_link(torrent_id, file_id):
@@ -794,7 +814,7 @@ def submit_torrent(candidate, name):
     return None, "createtorrent returned no torrent_id"
 
 
-def codec_gate(path, anime, max_seconds=None):
+def codec_gate(path, anime, max_seconds=None, min_height=None):
     try:
         result = subprocess.run(
             [
@@ -834,6 +854,11 @@ def codec_gate(path, anime, max_seconds=None):
         if pix_fmt not in TV_HEVC_PIX_FMTS:
             return False
     else:
+        return False
+    height = int(video.get("height") or 0)
+    if min_height and height and height < min_height:
+        # Below the floor the catalogue is supposed to keep: a 360p rip is
+        # worse than waiting for a better pack.
         return False
     tags = {
         str((stream.get("tags") or {}).get("language") or "").lower()
