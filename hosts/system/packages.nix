@@ -10,5 +10,6 @@
     sops
     iw
     rclone
+    ffmpeg-headless
   ];
 }

@@ -8,6 +8,7 @@
 # obscured into /run, and never written to the store.
 let
   mountPoint = "/mnt/torbox";
+  cacheDir = "/var/cache/rclone";
   conf = "/run/rclone-torbox.conf";
 
   writeConf = pkgs.writeShellScript "rclone-torbox-conf" ''
@@ -30,7 +31,10 @@ let
   '';
 in
 {
-  systemd.tmpfiles.rules = [ "d ${mountPoint} 0755 root root - -" ];
+  systemd.tmpfiles.rules = [
+    "d ${mountPoint} 0755 root root - -"
+    "d ${cacheDir} 0700 root root - -"
+  ];
 
   systemd.services.torbox-mount = {
     description = "TorBox account over read-only WebDAV (rclone)";
@@ -49,6 +53,7 @@ in
           --config ${conf} \
           --read-only \
           --vfs-cache-mode full \
+          --cache-dir ${cacheDir} \
           --vfs-cache-max-size 60G \
           --vfs-cache-max-age 24h \
           --vfs-cache-poll-interval 1m \
