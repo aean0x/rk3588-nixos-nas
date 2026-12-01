@@ -392,6 +392,27 @@ def link_files(args, row, torrent, entry):
     directory = resolve_mount_dir(args.mount, torrent)
     if directory is None:
         return False, "not visible on the mount yet"
+    planned = planned_links(row, torrent)
+    if not planned:
+        return False, "no usable files"
+    # A pack can be renamed so the release title carries no language clue
+    # ("agentki", "el nino genio"). Check the planned file names against the
+    # row's own exclusions, then the real audio tags of the first file.
+    excludes = [
+        cf.normalize(phrase)
+        for phrase in (row.get("exclude") or "").split("|")
+        if phrase.strip()
+    ]
+    for name, *_rest in planned:
+        basename = os.path.basename(str(name).replace("\\", "/"))
+        if any(phrase and phrase in cf.normalize(basename) for phrase in excludes):
+            return False, f"pack file matches exclusion: {basename[:60]}"
+    first = planned[0][0]
+    relative = mount_relpath(args.mount, directory, first)
+    if relative is not None:
+        languages = cf.audio_languages(os.path.join(args.mount, relative))
+        if languages and not (languages & {"eng", "en", "und"}):
+            return False, f"audio is {','.join(sorted(languages))}, not English"
     submitted = [str(torrent.get("id"))]
     created = []
     missing = 0
@@ -399,7 +420,7 @@ def link_files(args, row, torrent, entry):
     passed = 0
     listings = {}
     index = None
-    for name, file_id, (season, episode), suffix, extension in planned_links(row, torrent):
+    for name, file_id, (season, episode), suffix, extension in planned:
         season_dir, destination = link_path(
             args.tree, folder, season, episode, suffix, extension
         )

@@ -814,6 +814,35 @@ def submit_torrent(candidate, name):
     return None, "createtorrent returned no torrent_id"
 
 
+def audio_languages(path):
+    """Language tags on the audio streams of one file.
+
+    Returns an empty set when nothing is tagged, which the caller treats as
+    unknown rather than as a foreign dub.
+    """
+    try:
+        result = subprocess.run(
+            [FFPROBE, "-v", "error", "-show_entries",
+             "stream=codec_type:stream_tags=language", "-of", "json", str(path)],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return set()
+    if result.returncode != 0:
+        return set()
+    try:
+        streams = json.loads(result.stdout or "{}").get("streams") or []
+    except json.JSONDecodeError:
+        return set()
+    languages = {
+        str((stream.get("tags") or {}).get("language") or "").lower()
+        for stream in streams
+        if stream.get("codec_type") == "audio"
+    }
+    languages.discard("")
+    return languages
+
+
 def codec_gate(path, anime, max_seconds=None, min_height=None):
     try:
         result = subprocess.run(
