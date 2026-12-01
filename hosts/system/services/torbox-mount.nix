@@ -48,14 +48,19 @@ in
         ${pkgs.rclone}/bin/rclone mount torbox: ${mountPoint} \
           --config ${conf} \
           --read-only \
-          --vfs-cache-mode off \
+          --vfs-cache-mode full \
+          --vfs-cache-max-size 60G \
+          --vfs-cache-max-age 24h \
+          --vfs-cache-poll-interval 1m \
           --dir-cache-time 30s \
           --poll-interval 0 \
-          --buffer-size 4M \
-          --vfs-read-ahead 0 \
-          --vfs-read-chunk-size 16M \
-          --vfs-read-chunk-size-limit 64M \
-          --low-level-retries 3 \
+          --buffer-size 32M \
+          --vfs-read-ahead 128M \
+          --vfs-read-chunk-size 32M \
+          --vfs-read-chunk-size-limit 256M \
+          --low-level-retries 10 \
+          --timeout 5m \
+          --contimeout 30s \
           --umask 022
       '';
       ExecStartPost = waitMount;
