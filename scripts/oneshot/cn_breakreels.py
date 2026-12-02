@@ -30,7 +30,7 @@ from pathlib import Path
 
 DEFAULT_BUMPERS = "/media/Videos/Other Videos/cartoon-channel/breaks/cn"
 DEFAULT_MUSIC = "/media/Videos/Music Videos"
-DEFAULT_FILLER = "/media/Videos/Other Videos/cartoon-channel/offair/offair.mp4"
+DEFAULT_FILLER = "/media/Videos/Other Videos/cartoon-channel/offair/offair-music.mp4"
 DEFAULT_OUT = "/media/Videos/Other Videos/cartoon-channel/breakreel"
 FFMPEG = "ffmpeg"
 FFPROBE = "ffprobe"
@@ -116,7 +116,12 @@ def encode_part(path, target, seconds, lufs=DEFAULT_LUFS, loop=False, fade=None)
         raise RuntimeError(result.stderr.strip()[-400:])
 
 
-def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LUFS):
+def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LUFS,
+               bed_lufs=None):
+    if bed_lufs is None:
+        # The bed is background music under a slate: keep it well below the
+        # programming so it reads as a quiet room, not a music bed.
+        bed_lufs = lufs - 10.5
     # One bumper only: the reel opens the break and ends in the filler bed, so
     # a break that needs two reels can never put two bumpers back to back.
     opener = random.choice(bumpers)
@@ -129,7 +134,7 @@ def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LU
         encode_part(video, music, probe(video)["duration"], lufs)
         parts.append(music)
         bed = os.path.join(tmp, "bed.mp4")
-        encode_part(filler, bed, filler_seconds, lufs, loop=True, fade=True)
+        encode_part(filler, bed, filler_seconds, bed_lufs, loop=True, fade=True)
         parts.append(bed)
         listing = os.path.join(tmp, "list.txt")
         with open(listing, "w", encoding="utf-8") as handle:
@@ -156,6 +161,8 @@ def main(argv=None):
     parser.add_argument("--filler-seconds", type=int, default=420)
     parser.add_argument("--lufs", type=float, default=DEFAULT_LUFS,
                         help="integrated loudness target (default -21.5)")
+    parser.add_argument("--bed-lufs", type=float, default=None,
+                        help="bed target (default: 10.5 dB below --lufs)")
     parser.add_argument("--prefix", default="reel")
     args = parser.parse_args(argv)
 
@@ -181,7 +188,8 @@ def main(argv=None):
         chosen = random.sample(videos, args.videos)
         print(f"reel {index}: " + ", ".join(os.path.basename(v)[:40] for v in chosen), flush=True)
         try:
-            build_reel(bumpers, chosen[0], args.filler, target, args.filler_seconds, args.lufs)
+            build_reel(bumpers, chosen[0], args.filler, target, args.filler_seconds,
+                       args.lufs, args.bed_lufs)
         except RuntimeError as exc:
             print(f"  failed: {exc}")
             continue
