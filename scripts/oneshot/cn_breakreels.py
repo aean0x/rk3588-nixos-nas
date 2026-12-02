@@ -37,7 +37,10 @@ FFPROBE = "ffprobe"
 WIDTH = 1280
 HEIGHT = 720
 FPS = 30000 / 1001
-LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"
+DEFAULT_LUFS = -21.5
+
+def loudness(lufs):
+    return f"loudnorm=I={lufs}:TP=-2:LRA=11"
 
 
 def probe(path):
@@ -84,7 +87,7 @@ def clean_bumpers(paths, min_height=720, low=4, high=20):
     return kept
 
 
-def encode_part(path, target, seconds, loop=False, fade=None):
+def encode_part(path, target, seconds, lufs=DEFAULT_LUFS, loop=False, fade=None):
     """Decode one input into the house format, loudness-normalised."""
     command = [FFMPEG, "-v", "error", "-y"]
     if loop:
@@ -92,11 +95,11 @@ def encode_part(path, target, seconds, loop=False, fade=None):
     command += ["-i", path, "-t", str(seconds)]
     if fade:
         audio = (
-            f"{LOUDNESS},afade=t=in:st=0:d=1.5,"
+            f"{loudness(lufs)},afade=t=in:st=0:d=1.5,"
             f"afade=t=out:st={max(0, seconds - 2)}:d=2"
         )
     else:
-        audio = LOUDNESS
+        audio = loudness(lufs)
     command += [
         "-vf", f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
                f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS:.6f}",
@@ -113,20 +116,20 @@ def encode_part(path, target, seconds, loop=False, fade=None):
         raise RuntimeError(result.stderr.strip()[-400:])
 
 
-def build_reel(bumpers, video, filler, out_path, filler_seconds):
+def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LUFS):
     # One bumper only: the reel opens the break and ends in the filler bed, so
     # a break that needs two reels can never put two bumpers back to back.
     opener = random.choice(bumpers)
     with tempfile.TemporaryDirectory(prefix="reel-") as tmp:
         parts = []
         first = os.path.join(tmp, "open.mp4")
-        encode_part(opener, first, 12)
+        encode_part(opener, first, 12, lufs)
         parts.append(first)
         music = os.path.join(tmp, "music.mp4")
-        encode_part(video, music, probe(video)["duration"])
+        encode_part(video, music, probe(video)["duration"], lufs)
         parts.append(music)
         bed = os.path.join(tmp, "bed.mp4")
-        encode_part(filler, bed, filler_seconds, loop=True, fade=True)
+        encode_part(filler, bed, filler_seconds, lufs, loop=True, fade=True)
         parts.append(bed)
         listing = os.path.join(tmp, "list.txt")
         with open(listing, "w", encoding="utf-8") as handle:
@@ -150,7 +153,9 @@ def main(argv=None):
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--count", type=int, default=6)
     parser.add_argument("--videos", type=int, default=1, help="music videos per reel")
-    parser.add_argument("--filler-seconds", type=int, default=360)
+    parser.add_argument("--filler-seconds", type=int, default=420)
+    parser.add_argument("--lufs", type=float, default=DEFAULT_LUFS,
+                        help="integrated loudness target (default -21.5)")
     parser.add_argument("--prefix", default="reel")
     args = parser.parse_args(argv)
 
@@ -176,7 +181,7 @@ def main(argv=None):
         chosen = random.sample(videos, args.videos)
         print(f"reel {index}: " + ", ".join(os.path.basename(v)[:40] for v in chosen), flush=True)
         try:
-            build_reel(bumpers, chosen[0], args.filler, target, args.filler_seconds)
+            build_reel(bumpers, chosen[0], args.filler, target, args.filler_seconds, args.lufs)
         except RuntimeError as exc:
             print(f"  failed: {exc}")
             continue
