@@ -164,6 +164,8 @@ def main(argv=None):
     parser.add_argument("--bed-lufs", type=float, default=None,
                         help="bed target (default: 10.5 dB below --lufs)")
     parser.add_argument("--prefix", default="reel")
+    parser.add_argument("--used-file", default=None,
+                        help="JSON list of tracks already used by an earlier reel")
     args = parser.parse_args(argv)
 
     bumpers = clean_bumpers(collect(args.bumpers, {".mp4", ".mkv", ".webm"}))
@@ -177,7 +179,15 @@ def main(argv=None):
     if not os.path.exists(args.filler):
         print(f"filler not found: {args.filler}")
         return 2
-    print(f"{len(bumpers)} clean bumpers, {len(videos)} videos", flush=True)
+    used_file = args.used_file or os.path.join(args.out, "used-tracks.json")
+    used = set()
+    if os.path.exists(used_file):
+        try:
+            used = set(json.load(open(used_file, encoding="utf-8")))
+        except (OSError, ValueError):
+            used = set()
+    videos = [path for path in videos if path not in used]
+    print(f"{len(bumpers)} clean bumpers, {len(videos)} unused videos", flush=True)
     os.makedirs(args.out, exist_ok=True)
     random.seed()
     for index in range(1, args.count + 1):
@@ -195,6 +205,10 @@ def main(argv=None):
             continue
         info = probe(target)
         print(f"  wrote {target} ({info['duration'] / 60:.1f} min)" if info else f"  wrote {target}")
+        used.update(chosen)
+        videos = [path for path in videos if path not in used]
+        with open(used_file, "w", encoding="utf-8") as handle:
+            json.dump(sorted(used), handle, indent=1)
     return 0
 
 
