@@ -166,13 +166,21 @@ def main(argv=None):
     parser.add_argument("--prefix", default="reel")
     parser.add_argument("--used-file", default=None,
                         help="JSON list of tracks already used by an earlier reel")
+    parser.add_argument("--allow-file", default=None,
+                        help="JSON list of approved track paths; only these are used")
+    parser.add_argument("--max-height", type=int, default=1080,
+                        help="skip videos taller than this (default 1080)")
     args = parser.parse_args(argv)
 
     bumpers = clean_bumpers(collect(args.bumpers, {".mp4", ".mkv", ".webm"}))
     videos = [
         path for path in collect(args.music, {".mp4", ".mkv", ".webm"})
         if (probe(path) or {}).get("duration", 0) >= 150
+        and (probe(path) or {}).get("height", 0) <= args.max_height
     ]
+    if args.allow_file:
+        approved = set(json.load(open(args.allow_file, encoding="utf-8")))
+        videos = [path for path in videos if path in approved]
     if len(bumpers) < 2 or len(videos) < 1:
         print(f"need 2 clean bumpers and 1 video, found {len(bumpers)} and {len(videos)}")
         return 2
