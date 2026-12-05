@@ -103,7 +103,7 @@ def encode_part(path, target, seconds, lufs=DEFAULT_LUFS, loop=False, fade=None)
     command += [
         "-vf", f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
                f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS:.6f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-threads", "2",
         "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.0",
     ]
     command += [
