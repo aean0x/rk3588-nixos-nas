@@ -9,6 +9,10 @@
     nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-25.11";
     # gbrain 0.60 refuses Bun < 1.4. The locked nixpkgs bun is 1.3.13.
     nixpkgs-bun.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
+    # aarch64 pumpkin. The root pin's drv crashes rustc in pumpkin-data
+    # (Hydra 350395205, same failure under qemu). This rev has a cached
+    # aarch64 binary of the same version. Do not float it.
+    nixpkgs-pumpkin.url = "github:NixOS/nixpkgs/fe13242281a67641c0102cdb1087f0ebe586c7df";
     sops-nix = {
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";

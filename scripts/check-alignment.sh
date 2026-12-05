@@ -168,11 +168,19 @@ if grep -qE 'model\.default = "high"' "$CONSUMER"; then
 else
   pass "session is models.default (router off)"
 fi
-if grep -qE 'models\.default[[:space:]]*=' "$CONSUMER" \
-  && grep -q 'deepseek-flash' "$CONSUMER"; then
-  pass "models.default is deepseek-flash"
+for slot in default auxiliary; do
+  block="$(sed -n "/models\.${slot}[[:space:]]*=/,/^[[:space:]]*};/p" "$CONSUMER")"
+  if grep -q 'provider = "fireworks"' <<<"$block" \
+    && grep -q 'accounts/fireworks/models/deepseek-v4p1-flash' <<<"$block"; then
+    pass "models.${slot} is fireworks deepseek-v4p1-flash"
+  else
+    fail "consumer must set hermesPnP.models.${slot} to fireworks / accounts/fireworks/models/deepseek-v4p1-flash"
+  fi
+done
+if grep -qE 'provider[[:space:]]*=[[:space:]]*"deepseek"' "$CONSUMER"; then
+  fail "consumer still declares a deepseek provider model (auxiliary tasks must follow fireworks)"
 else
-  fail "consumer must set hermesPnP.models.default to deepseek-flash"
+  pass "no deepseek provider model in consumer"
 fi
 if grep -qE 'models\.medium[[:space:]]*=' "$CONSUMER"; then
   fail "consumer still sets models.medium; use models.default"

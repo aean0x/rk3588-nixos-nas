@@ -12,8 +12,7 @@
     # ./services/transmission.nix # Torrent client with VPN killswitch
     ./services/caddy.nix # Reverse proxy with automatic HTTPS
     ./services/adguard.nix # AdGuard Home DNS (port 53, web UI 3000) — enable after deploy
-    # ./services/bta-server.nix # Parked: BTA + MSH. World left in /var/lib/bta-server. Do not enable with minecraft.
-    ./services/minecraft.nix # Minecraft: Paper + Geyser/Floodgate (TCP 25565, UDP 19132)
+    ./services/pumpkin.nix # Pumpkin Minecraft (Java TCP 25565)
     ./services/filesharing.nix # NFS + Samba guest share of entire /media pool
     ./services/torbox-mount.nix # TorBox account over read-only WebDAV (rclone)
     ./services/router.nix # Router: NAT + WiFi AP + DHCP — enable in settings.nix

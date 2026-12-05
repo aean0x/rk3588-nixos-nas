@@ -63,16 +63,17 @@ in
     # context.engine = compressor, and would copy models.default into
     # fallback_model — override that on hermes-agent.settings below.
     modelPicker.enable = false;
-    # Fireworks hosts the same DeepSeek-flash class the agent ran on the
-    # native provider: 1M context, key in hermesEnv as FIREWORKS_API_KEY.
-    # The auxiliary lane stays on the native DeepSeek key.
+    # Both lanes run the same DeepSeek-flash class on Fireworks: 1M
+    # context, key in hermesEnv as FIREWORKS_API_KEY. models.auxiliary
+    # seeds every official auxiliary task slot (title_generation,
+    # compression, approval, …).
     models.default = {
       provider = "fireworks";
       model = "accounts/fireworks/models/deepseek-v4p1-flash";
     };
     models.auxiliary = {
-      provider = "deepseek";
-      model = "deepseek-flash";
+      provider = "fireworks";
+      model = "accounts/fireworks/models/deepseek-v4p1-flash";
     };
 
     plugins = [
@@ -259,7 +260,7 @@ in
         model = "grok-4.6";
       };
 
-      # Auxiliary falls back to OpenRouter when DeepSeek is down. Schema
+      # Auxiliary falls back to OpenRouter when Fireworks is down. Schema
       # default is a paid SKU; keep fallbacks on :free (live hygiene
       # 2026-09-02). Nested merge with composer slot seeds.
       auxiliary = {

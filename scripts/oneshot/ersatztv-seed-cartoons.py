@@ -439,6 +439,9 @@ SMART_COLLECTIONS = {
     "BRK-REEL": "type:other_video AND tag:breakreel",
     "BRK-CN": "type:other_video AND (tag:cn OR tag:musicbreaks)",
     "BRK-TOONAMI": "type:other_video AND (tag:toonami OR tag:musicbreaks)",
+    "BRK-AS": "type:other_video AND tag:adultswim",
+    "BRK-TOON-REEL": "type:other_video AND tag:toonreel",
+    "BRK-AS-REEL": "type:other_video AND tag:asreel",
 }
 
 # Filler pool for gaps between episodes. BRK-REEL once the reels are
@@ -446,205 +449,129 @@ SMART_COLLECTIONS = {
 FILLER_COLLECTION = os.environ.get("BREAK_FILLER", "BRK-REEL")
 
 ROTATIONS = (
-    "R-DAWN-ACTION",
-    "R-DAWN-COMEDY",
+    "R-BOOM",
+    "R-BOOM-HV",
+    "R-CC",
+    "R-CC-HV",
+    "R-CC-SERIAL",
+    "R-SERIOUS",
+    "R-TOONAMI",
+    "R-AS",
     "R-SHORTS",
-    "R-90S-FILLER",
-    "R-90S-ACTION",
-    "R-Y2K-FILLER",
-    "R-Y2K-ACTION",
-    "R-SATAM",
-    "R-HOT-FILLER",
-    "R-SUN-FAVS",
 )
 
-# A rotation with fewer than three available shows airs its partner instead.
+# A rotation with no available shows airs its partner instead.
 ROTATION_FALLBACK = {
-    "R-DAWN-ACTION": "R-DAWN-COMEDY",
-    "R-DAWN-COMEDY": "R-DAWN-ACTION",
-    "R-SHORTS": "R-DAWN-COMEDY",
-    "R-90S-FILLER": "R-90S-ACTION",
-    "R-90S-ACTION": "R-90S-FILLER",
-    "R-Y2K-FILLER": "R-Y2K-ACTION",
-    "R-Y2K-ACTION": "R-Y2K-FILLER",
-    "R-SATAM": "R-HOT-FILLER",
-    "R-HOT-FILLER": "R-SATAM",
-    "R-SUN-FAVS": "R-Y2K-FILLER",
+    "R-BOOM": "R-CC",
+    "R-BOOM-HV": "R-BOOM",
+    "R-CC": "R-BOOM",
+    "R-CC-HV": "R-CC",
+    "R-CC-SERIAL": "R-CC",
+    "R-SERIOUS": "R-CC-SERIAL",
+    "R-TOONAMI": "R-SERIOUS",
+    "R-AS": "R-SERIOUS",
+    "R-SHORTS": "R-CC",
 }
 
+# The first Adult Swim slot of each weekend night is a fixed opener.
 DEDICATED_BLOCKS = (
-    "WK-SERIAL",
-    "FRI-SERIAL",
-    "SAT-FAV",
-    "FAMILY-NIGHT",
-    "SAT-AM-1",
-    "SAT-AM-2",
-    "TOON-1",
-    "TOON-2",
-    "TOON-3",
-    "TOON-4",
-    "TOON-5",
-    "SUN-1",
-    "SUN-2",
-    "SUN-3",
+    "TOON-SAT",
+    "TOON-SUN",
+    "AS-FRI",
+    "AS-SAT",
+    "AS-SUN",
 )
 
-# Block contents at launch (schedule.md section 4), copied exactly. A leading
-# "@" marks a catalogue role (the FAV-TRIAL / FAMILY-QUEUE queues expand in
-# order); every other entry is a show name.
+# Block contents, copied exactly. A leading "@" marks a catalogue role.
 ALTERNATES = {
-    "WK-SERIAL": ["Code Lyoko", "Rave Master", "IGPX"],
-    "FRI-SERIAL": ["Code Lyoko", "Digimon Tamers", "Rave Master"],
-    "SAT-FAV": [f"@FAV-TRIAL-{n}" for n in range(2, 9)],
-    "FAMILY-NIGHT": [f"@FAMILY-QUEUE-{n}" for n in range(2, 7)],
-    "SAT-AM-1": ["Beyblade", "Medabots"],
-    "SAT-AM-2": ["Transformers: Armada", "Monster Rancher"],
-    "TOON-1": ["IGPX"],
-    "TOON-2": ["Rave Master"],
-    "TOON-3": ["IGPX", "Yu-Gi-Oh!"],
-    "TOON-4": ["Rave Master", "Yu-Gi-Oh!"],
-    "TOON-5": ["IGPX"],
-    "SUN-1": [],
-    "SUN-2": [],
-    "SUN-3": [],
+    "TOON-SAT": ["Dragon Ball Z"],
+    "TOON-SUN": ["Naruto"],
+    "AS-FRI": ["Cowboy Bebop"],
+    "AS-SAT": ["Trigun"],
+    "AS-SUN": ["Samurai Champloo"],
 }
 
-# Weekly grid (schedule.md section 3): (StartTime, Block, Band). Band is the
-# dopamine range a show may have in that slot, None for an exempt slot.
-#
-# The channel is on air around the clock. The night and midday rows keep the
-# original low-dopamine intent (calm overnight, calm while school is in) but
-# air catalogue episodes instead of dead air, so nothing but bumps fills gaps.
-NIGHT_ROWS = [
-    (
-        f"{hour:02d}:{minute:02d}:00",
-        "DAWN-ACTION" if (hour * 2 + minute // 30) % 2 == 0 else "DAWN-COMEDY",
-        (1, 1),
-    )
-    for hour in range(6)
-    for minute in (0, 30)
-] + [
-    ("06:00:00", "SHORTS", (1, 1)),
-    ("06:30:00", "SHORTS", (1, 1)),
-]
 
-MIDDAY_ROWS = [
-    (time, "90S-FILLER" if index % 2 == 0 else "90S-ACTION", (2, 2))
-    for index, time in enumerate(
-        ["11:30:00"]
-        + [f"{hour:02d}:{minute:02d}:00" for hour in range(12, 16) for minute in (0, 30)]
-        + ["16:00:00"]
-    )
-]
+def half_hour_rows(first, last):
+    """Every half-hour stamp from first to last, both inclusive."""
+    hour, minute = first
+    rows = []
+    while (hour, minute) <= last:
+        rows.append(f"{hour:02d}:{minute:02d}:00")
+        minute += 30
+        if minute == 60:
+            hour, minute = hour + 1, 0
+    return rows
 
-LATE_ROWS = [
-    (
-        time,
-        "Y2K-FILLER" if index % 2 == 0 else "Y2K-ACTION",
-        (2, 3) if index % 2 == 0 else (3, 3),
-    )
-    for index, time in enumerate(
-        ["19:30:00"]
-        + [f"{hour:02d}:{minute:02d}:00" for hour in range(20, 24) for minute in (0, 30)]
-    )
+
+def block_rows(spec):
+    return [(time, block, None) for time, block in spec]
+
+
+# Weekly grid: category blocks by clock, so the channel never mixes eras.
+# Mornings are Boomerang, afternoons Cartoon Cartoon, prime time Toonami on
+# the weekend, and Adult Swim at 20:00 every night.
+BOOM_NIGHT = block_rows([(t, "BOOM") for t in half_hour_rows((0, 0), (6, 30))])
+BOOM_MORNING = block_rows([(t, "BOOM-HV") for t in half_hour_rows((7, 0), (8, 30))])
+BOOM_DAY = block_rows([(t, "BOOM") for t in half_hour_rows((9, 0), (14, 0))])
+CC_AFTERNOON = block_rows([(t, "CC") for t in half_hour_rows((14, 30), (17, 30))])
+AS_LATE = block_rows([(t, "AS") for t in half_hour_rows((20, 30), (23, 30))])
+SAT_SERIOUS = block_rows([(t, "SERIOUS") for t in half_hour_rows((9, 0), (11, 0))])
+SAT_CC = block_rows([(time, "CC") for time in half_hour_rows((11, 30), (15, 30))])
+SAT_CC_HV = block_rows([(t, "CC-HV") for t in half_hour_rows((16, 0), (17, 0))])
+TOONAMI_PRIME = block_rows([(t, "TOONAMI") for t in half_hour_rows((18, 30), (19, 30))])
+WEEKDAY_PRIME = [
+    ("18:00:00", "CC-SERIAL", None),
+    ("18:30:00", "CC-SERIAL", None),
+    ("19:00:00", "SERIOUS", None),
+    ("19:30:00", "CC-SERIAL", None),
+]
+FRIDAY_PRIME = [
+    ("18:00:00", "SERIOUS", None),
+    ("18:30:00", "SERIOUS", None),
+    ("19:00:00", "SERIOUS", None),
+    ("19:30:00", "SERIOUS", None),
+]
+WEEKEND_EVE = [
+    ("16:00:00", "CC-HV", None),
+    ("16:30:00", "CC-HV", None),
+    ("17:00:00", "CC-HV", None),
+    ("17:30:00", "CC", None),
 ]
 
 TEMPLATE_GRID = {
-    "T-WEEKDAY": NIGHT_ROWS + [
-        ("07:00:00", "DAWN-ACTION", (1, 1)),
-        ("07:30:00", "DAWN-ACTION", (1, 1)),
-        ("08:00:00", "SHORTS", (1, 1)),
-        ("08:30:00", "DAWN-COMEDY", (1, 1)),
-        ("09:00:00", "90S-FILLER", (2, 2)),
-        ("09:30:00", "90S-FILLER", (2, 2)),
-        ("10:00:00", "Y2K-FILLER", (2, 3)),
-        ("10:30:00", "HOT-FILLER", (4, 4)),
-        ("11:00:00", "HOT-FILLER", (4, 4)),
-    ] + MIDDAY_ROWS + [
-        ("16:30:00", "90S-ACTION", (2, 2)),
-        ("17:00:00", "Y2K-FILLER", (2, 3)),
-        ("17:30:00", "Y2K-ACTION", (3, 3)),
-        ("18:00:00", "WK-SERIAL", (4, 4)),
-        ("18:30:00", "HOT-FILLER", (4, 4)),
-        ("19:00:00", "SHORTS", (1, 1)),
-    ] + LATE_ROWS,
-    # Morning rows 07:00-11:00 are identical to T-WEEKDAY.
-    "T-FRIDAY": NIGHT_ROWS + [
-        ("07:00:00", "DAWN-ACTION", (1, 1)),
-        ("07:30:00", "DAWN-ACTION", (1, 1)),
-        ("08:00:00", "SHORTS", (1, 1)),
-        ("08:30:00", "DAWN-COMEDY", (1, 1)),
-        ("09:00:00", "90S-FILLER", (2, 2)),
-        ("09:30:00", "90S-FILLER", (2, 2)),
-        ("10:00:00", "Y2K-FILLER", (2, 3)),
-        ("10:30:00", "HOT-FILLER", (4, 4)),
-        ("11:00:00", "HOT-FILLER", (4, 4)),
-    ] + MIDDAY_ROWS + [
-        ("16:30:00", "90S-ACTION", (2, 2)),
-        ("17:00:00", "Y2K-FILLER", (2, 3)),
-        ("17:30:00", "Y2K-ACTION", (3, 3)),
-        ("18:00:00", "WK-SERIAL", (4, 4)),
-        ("18:30:00", "HOT-FILLER", (4, 4)),
-        ("19:00:00", "FRI-SERIAL", (4, 5)),
-        ("19:30:00", "FRI-SERIAL", (4, 5)),
-        ("20:00:00", "DAWN-COMEDY", (1, 1)),
-    ] + LATE_ROWS[2:],
-    "T-SATURDAY": NIGHT_ROWS + [
-        ("07:00:00", "DAWN-ACTION", (1, 1)),
-        ("07:30:00", "DAWN-COMEDY", (1, 1)),
-        ("08:00:00", "90S-ACTION", (2, 2)),
-        ("08:30:00", "SAT-AM-1", (3, 3)),
-        ("09:00:00", "SAT-AM-2", (3, 4)),
-        ("09:30:00", "SATAM", (3, 4)),
-        ("10:00:00", "SATAM", (3, 4)),
-        ("10:30:00", "HOT-FILLER", (4, 4)),
-        ("11:00:00", "HOT-FILLER", (4, 4)),
-        ("11:30:00", "SHORTS", (1, 1)),
-    ] + MIDDAY_ROWS[1:] + [
-        ("16:30:00", "TOON-1", (4, 4)),
-        ("17:00:00", "TOON-2", (4, 4)),
-        ("17:30:00", "TOON-3", (4, 4)),
-        ("18:00:00", "TOON-4", (4, 4)),
-        ("18:30:00", "TOON-5", (4, 4)),
-        ("19:00:00", "SAT-FAV", None),
-        ("19:30:00", "SAT-FAV", None),
-        ("20:00:00", "FAMILY-NIGHT", None),
-    ] + LATE_ROWS[2:],
-    "T-SUNDAY": NIGHT_ROWS + [
-        ("07:00:00", "SHORTS", (1, 1)),
-        ("07:30:00", "DAWN-ACTION", (1, 1)),
-        ("08:00:00", "90S-FILLER", (2, 2)),
-        ("08:30:00", "SUN-1", None),
-        ("09:00:00", "SUN-2", None),
-        ("09:30:00", "SUN-FAVS", None),
-        ("10:00:00", "SUN-3", None),
-        ("10:30:00", "SUN-3", None),
-        ("11:00:00", "SUN-FAVS", None),
-    ] + MIDDAY_ROWS + [
-        # Same six rows as T-WEEKDAY 16:30-19:00.
-        ("16:30:00", "90S-ACTION", (2, 2)),
-        ("17:00:00", "Y2K-FILLER", (2, 3)),
-        ("17:30:00", "Y2K-ACTION", (3, 3)),
-        ("18:00:00", "WK-SERIAL", (4, 4)),
-        ("18:30:00", "HOT-FILLER", (4, 4)),
-        ("19:00:00", "SHORTS", (1, 1)),
-    ] + LATE_ROWS,
+    "T-WEEKDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    + [("20:00:00", "AS", None)] + AS_LATE,
+    "T-FRIDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + FRIDAY_PRIME
+    + [("20:00:00", "AS-FRI", None)] + AS_LATE,
+    "T-SATURDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
+    + [("18:00:00", "TOON-SAT", None)] + TOONAMI_PRIME
+    + [("20:00:00", "AS-SAT", None)] + AS_LATE,
+    "T-SUNDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
+    + [("18:00:00", "TOON-SUN", None)] + TOONAMI_PRIME
+    + [("20:00:00", "AS-SUN", None)] + AS_LATE,
 }
 
-# Deco windows (schedule.md section 2). The channel airs around the clock, so
-# every template covers the whole day: network bumpers between episodes, and
-# the Toonami bumper pool on Saturday evening.
+# Deco windows. The Toonami bumper pool runs on Saturday and Sunday prime
+# time; Adult Swim bumpers run 20:00-midnight every night.
 DECO_WINDOWS = {
     "DT-STANDARD": [
-        ("00:00:00", "23:59:59", "DECO-CN"),
+        ("00:00:00", "19:59:59", "DECO-CN"),
+        ("20:00:00", "23:59:59", "DECO-AS"),
     ],
     "DT-FRIDAY": [
-        ("00:00:00", "23:59:59", "DECO-CN"),
+        ("00:00:00", "19:59:59", "DECO-CN"),
+        ("20:00:00", "23:59:59", "DECO-AS"),
     ],
     "DT-SATURDAY": [
-        ("00:00:00", "16:30:00", "DECO-CN"),
-        ("16:30:00", "20:30:00", "DECO-TOONAMI"),
-        ("20:30:00", "23:59:59", "DECO-CN"),
+        ("00:00:00", "17:59:59", "DECO-CN"),
+        ("18:00:00", "19:59:59", "DECO-TOONAMI"),
+        ("20:00:00", "23:59:59", "DECO-AS"),
+    ],
+    "DT-SUNDAY": [
+        ("00:00:00", "17:59:59", "DECO-CN"),
+        ("18:00:00", "19:59:59", "DECO-TOONAMI"),
+        ("20:00:00", "23:59:59", "DECO-AS"),
     ],
 }
 
@@ -653,15 +580,17 @@ DECO_WINDOWS = {
 DECO_SPECS = {
     "DECO-CN": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, FILLER_COLLECTION, 1,
                 DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
-    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, FILLER_COLLECTION, 1,
+    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TOON-REEL", 1,
                      DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
+    "DECO-AS": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-AS-REEL", 1,
+                DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
 }
 
 # PlayoutTemplate rows: (Index, DaysOfWeek, Template, DecoTemplate).
 PLAYOUT_TEMPLATES = (
     (1, ["Saturday"], "T-SATURDAY", "DT-SATURDAY"),
     (2, ["Friday"], "T-FRIDAY", "DT-FRIDAY"),
-    (3, ["Sunday"], "T-SUNDAY", "DT-STANDARD"),
+    (3, ["Sunday"], "T-SUNDAY", "DT-SUNDAY"),
     (4, ["Monday", "Tuesday", "Wednesday", "Thursday"], "T-WEEKDAY", "DT-STANDARD"),
 )
 
@@ -992,15 +921,7 @@ def block_bands():
 # the deco would drop twelve bumpers there. Fill the slot with the rotation
 # that matches its band instead.
 FALLBACK_ORDER = {
-    None: ("HOT-FILLER", "Y2K-FILLER", "90S-FILLER", "DAWN-COMEDY"),
-    (1, 1): ("DAWN-ACTION", "DAWN-COMEDY", "SHORTS", "90S-FILLER"),
-    (1, 2): ("DAWN-COMEDY", "DAWN-ACTION", "90S-FILLER"),
-    (2, 2): ("90S-FILLER", "90S-ACTION", "DAWN-COMEDY"),
-    (2, 3): ("Y2K-FILLER", "90S-FILLER", "Y2K-ACTION"),
-    (3, 3): ("Y2K-ACTION", "Y2K-FILLER", "90S-ACTION"),
-    (3, 4): ("SATAM", "Y2K-ACTION", "Y2K-FILLER"),
-    (4, 4): ("HOT-FILLER", "SATAM", "Y2K-ACTION"),
-    (4, 5): ("HOT-FILLER", "Y2K-ACTION"),
+    None: ("CC", "BOOM", "TOONAMI", "AS"),
 }
 
 
@@ -1431,9 +1352,62 @@ def pick_alternate(catalogue, block, band, used):
     return None
 
 
+def tag_bumpers(conn):
+    """Tag block-specific bumper folders so their smart collections fill them.
+
+    Tags live on the OtherVideoMetadata row; the folder is the only signal the
+    scanner keeps, so the tag is written here on every schedule reseed.
+    """
+    folders = (
+        ("%breaks/toonami/%", "toonami"),
+        ("%breaks/adultswim/%", "adultswim"),
+        ("%breaks/toonami-reels/%", "toonreel"),
+        ("%breaks/adultswim-reels/%", "asreel"),
+    )
+    for pattern, tag in folders:
+        rows = conn.execute(
+            '''SELECT m."Id" FROM "OtherVideoMetadata" m
+               WHERE m."OriginalTitle" LIKE ?''',
+            (pattern,),
+        ).fetchall()
+        for row in rows:
+            exists = conn.execute(
+                'SELECT 1 FROM "Tag" WHERE "Name" = ? AND "OtherVideoMetadataId" = ?',
+                (tag, row["Id"]),
+            ).fetchone()
+            if exists is None:
+                conn.execute(
+                    'INSERT INTO "Tag" ("Name", "OtherVideoMetadataId") VALUES (?, ?)',
+                    (tag, row["Id"]),
+                )
+
+
+def fallback_filler(spec, conn, smart_ids):
+    """A deco with an empty bumper pool keeps the reels rather than silence."""
+    mode, ctype, smart_name, trim, da_mode, da_type, da_smart = spec
+    if ctype != COLLECTION_TYPE_SMART_COLLECTION or not smart_name:
+        return spec
+    query = SMART_COLLECTIONS.get(smart_name)
+    if query is None:
+        return spec
+    if query.startswith("type:other_video AND tag:"):
+        tag = query.rsplit("tag:", 1)[1]
+        count = conn.execute(
+            'SELECT count(*) FROM "Tag" WHERE "Name" = ? AND "OtherVideoMetadataId" IS NOT NULL',
+            (tag,),
+        ).fetchone()[0]
+        if count:
+            return spec
+        warn(f"{smart_name}: empty bumper pool, deco airs {FILLER_COLLECTION}")
+        return (mode, COLLECTION_TYPE_SMART_COLLECTION, FILLER_COLLECTION, trim,
+                da_mode, da_type, da_smart)
+    return spec
+
+
 def write_schedule(conn, catalogue):
     now = utc_now()
     bands = block_bands()
+    tag_bumpers(conn)
     smart_ids = {
         name: upsert_smart_collection(conn, name, query)
         for name, query in SMART_COLLECTIONS.items()
@@ -1552,7 +1526,8 @@ def write_schedule(conn, catalogue):
     # Decos.
     deco_group_id = upsert_named_group(conn, "DecoGroup", GROUP_NAME)
     deco_ids = {
-        name: upsert_deco(conn, deco_group_id, name, spec, smart_ids)
+        name: upsert_deco(conn, deco_group_id, name,
+                          fallback_filler(spec, conn, smart_ids), smart_ids)
         for name, spec in DECO_SPECS.items()
     }
 

@@ -205,8 +205,7 @@ imports = [
   ./services/cloudflare.nix     # Apex DDNS
   ./services/cloudflared.nix    # Public HTTPS via Cloudflare Tunnel (CGNAT)
   ./services/adguard.nix        # AdGuard Home DNS
-  ./services/minecraft.nix      # Minecraft (Paper + Geyser)
-  # ./services/bta-server.nix     # Parked BTA; world left on disk
+  ./services/pumpkin.nix        # Pumpkin Minecraft (Java TCP 25565)
   # ./services/remote-desktop.nix # XFCE + xrdp
   # ./services/cockpit.nix
   # ./services/arr-suite.nix
@@ -240,26 +239,20 @@ One-time tunnel bootstrap (API token needs `Zone.DNS:Edit` + `Account.Cloudflare
 
 Re-run the script after adding new `cloudflareTunnel.proxyServices` hostnames (syncs DNS from the flake).
 
-### Minecraft (Paper + Geyser)
+### Pumpkin (Minecraft)
 
-Paper with Geyser-Spigot and Floodgate-Spigot, native via `services/minecraft.nix` —
-one JVM, no container, no sleep proxy. Java and Bedrock share the same simulated world.
-Each start pulls latest *stable* Paper (skips rc/pre) and latest Geyser/Floodgate.
+Rust server, native via `services/pumpkin.nix`. The NixOS module is `services.pumpkin` from the root nixpkgs pin. The binary comes from the `nixpkgs-pumpkin` pin: the root pin's aarch64 build crashes `rustc`, and that older pin has a cached aarch64 binary of the same version.
+Upstream Pumpkin's own flake builds the binary only. It does not export a NixOS module.
 
-- Java: `minecraft.<domain>:25565` TCP. Bedrock: `minecraft.<domain>:19132` UDP.
-  Not Caddy, not the Cloudflare tunnel. LAN DNS is the AdGuard `*.<domain>` rewrite. Tailscale
-  uses the grey-cloud wildcard A. The domain is `settings.domain`.
-- `online-mode=true`. Floodgate Bedrock names get a `.` prefix. After the first phone join,
-  `echo whitelist add .Player > /run/minecraft.stdin` (use the name from the log, and whitelist
-  the Floodgate UUID — not a guessed Java UUID). The seeded Java account lives in `services/minecraft.nix`.
-- Kid-mode datapacks in `world/datapacks/`: `kidmode-gamerules` (unlock panel, `load.mcfunction`)
-  and `kidmode` (saturation loop — delete when food should matter). Edit the module, not the
-  live files; they are copied from the store on each start.
-- World lives in `/var/lib/minecraft`. Memory: 3G RAM (`MemoryMax`, heap `-Xmx2G`) plus 2G cgroup
-  swap. AdGuard and Home Assistant still win; the world outranks the Hermes agent.
-- Console: `echo <cmd> > /run/minecraft.stdin`; `systemctl stop minecraft` saves and exits cleanly.
-- BTA is parked (`bta-server.nix` import commented). Its world stays in `/var/lib/bta-server`.
-  Do not enable both.
+- Java: `minecraft.<domain>:25565` TCP. Not Caddy, not the Cloudflare tunnel.
+  LAN DNS is the AdGuard `*.<domain>` rewrite. Tailscale uses the grey-cloud wildcard.
+- Bedrock (UDP 19132), RCON, whitelist, proxy, and the rest of `pumpkin.toml` are
+  commented in `services/pumpkin.nix`. Remove the leading `#` to set one.
+- `pumpkin.toml` is rewritten on every start. `whitelist.json` is seeded only when missing.
+- World: `/var/lib/pumpkin`. Memory cap 2G. AdGuard and Home Assistant still win.
+- Telemetry is off. There is no stdin FIFO. Logs: `journalctl -u pumpkin`.
+- The old Paper and BTA modules are removed. Nix does not delete `/var/lib/minecraft`
+  or `/var/lib/bta-server`.
 
 ### OneDrive Sync
 

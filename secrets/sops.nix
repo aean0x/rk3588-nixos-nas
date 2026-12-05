@@ -55,9 +55,10 @@ let
     API_SERVER_KEY = "hermes_api_server_key";
     # Hermes WebUI / agent TTS (server-side ElevenLabs).
     ELEVENLABS_API_KEY = "elevenlabs_api_key";
-    # Native DeepSeek provider (delegation/aux can use provider=deepseek).
+    # Native DeepSeek key. No model slot uses it after the Fireworks move;
+    # kept so a manual provider=deepseek fallback needs no sops edit.
     DEEPSEEK_API_KEY = "deepseek_api_key";
-    # Fireworks provider: the default chat model (models.default).
+    # Fireworks provider: the default session and every auxiliary task.
     FIREWORKS_API_KEY = "fireworks_api_key";
     # Desktop / hermes serve session token. Unused while container.enable
     # is on (official backend.mode is native-only). Keep in hermesEnv so a

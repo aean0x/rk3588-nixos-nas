@@ -1,8 +1,9 @@
 # Bootstrap: fresh Hermes + GBrain
 
-End state: DeepSeek flash as primary, xAI OAuth so grok-4.6 fallback
-works, no declarative SOUL, GBrain HTTP MCP up, Voyage-4 embeddings
-via OpenRouter (`gbrain.embeddingModel`).
+End state: Fireworks `deepseek-v4p1-flash` as primary (session,
+delegation, cron, and all auxiliary tasks), xAI OAuth so grok-4.6
+fallback works, no declarative SOUL, GBrain HTTP MCP up, Voyage-4
+embeddings via OpenRouter (`gbrain.embeddingModel`).
 
 ## 0. Secrets + deploy
 
@@ -23,8 +24,9 @@ grep -E 'OPENROUTER|FIRECRAWL' /run/hermes.env | sed 's/=.*/=…/'
 ## 1. One-time OAuth
 
 Declarative: `settings.fallback_model` → `xai-oauth` / `grok-4.6`.
-Primary is `models.default` (`deepseek-flash`). OAuth is still required
-so the fallback can fire.
+Primary is `models.default` (Fireworks
+`accounts/fireworks/models/deepseek-v4p1-flash`). OAuth is still
+required so the fallback can fire.
 
 ```bash
 ./deploy ssh
