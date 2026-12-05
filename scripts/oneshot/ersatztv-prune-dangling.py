@@ -26,6 +26,8 @@ DEFAULT_ROOT = "/media/cloud"
 DEFAULT_TREE = "/var/lib/cartoon-channel/cloud"
 DEFAULT_MOUNT = "/mnt/torbox"
 CONTAINER_MOUNT = "/media/torbox"
+LIBRARY_MOUNT = "/media/library"
+LIBRARY_HOST = "/media/Videos"
 
 
 def host_target(path, tree, mount):
@@ -35,6 +37,11 @@ def host_target(path, tree, mount):
         if not os.path.islink(link):
             return None
         return os.readlink(link).replace(CONTAINER_MOUNT, mount, 1)
+    # Local libraries are bind-mounted: /media/library in the container is
+    # /media/Videos on the host. Without this a routine prune would treat every
+    # bumper and reel as missing and delete the whole local library from the DB.
+    if path.startswith(LIBRARY_MOUNT + "/"):
+        return path.replace(LIBRARY_MOUNT, LIBRARY_HOST, 1)
     return path.replace(CONTAINER_MOUNT, mount, 1)
 
 
@@ -104,6 +111,23 @@ def main(argv=None):
                 removed_episodes += conn.execute(
                     'DELETE FROM "Episode" WHERE "Id" = ?', (episode,)
                 ).rowcount
+
+    # Removing the versions is not enough for a leaf library item: the filler
+    # collection still enumerates the OtherVideo/Movie/MusicVideo row, and the
+    # scheduler crashes with "Sequence contains no elements" when it asks a
+    # version-less item for its duration.
+    for table, column in (
+        ("OtherVideo", "OtherVideoId"),
+        ("Movie", "MovieId"),
+        ("MusicVideo", "MusicVideoId"),
+    ):
+        with conn:
+            conn.execute(
+                f'''DELETE FROM "MediaItem" WHERE "Id" IN (
+                      SELECT "Id" FROM "{table}" WHERE "Id" NOT IN (
+                        SELECT "{column}" FROM "MediaVersion"
+                         WHERE "{column}" IS NOT NULL))'''
+            )
 
     problems = conn.execute("PRAGMA foreign_key_check").fetchall()
     print(
