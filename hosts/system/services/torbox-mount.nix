@@ -41,7 +41,7 @@ in
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
     after = [ "network-online.target" "sops-install-secrets.service" ];
-    path = [ pkgs.rclone pkgs.coreutils ];
+    path = [ pkgs.rclone pkgs.coreutils pkgs.getent ];
     serviceConfig = {
       Type = "simple";
       ExecStartPre = writeConf;
