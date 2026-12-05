@@ -20,6 +20,7 @@ Reels land in the Other Videos tree under `breakreel/`; the folder name is the
 tag that the `BRK-REEL` smart collection matches.
 """
 import argparse
+import glob
 import json
 import os
 import random
@@ -155,6 +156,8 @@ def main(argv=None):
     parser.add_argument("--bumpers", default=DEFAULT_BUMPERS)
     parser.add_argument("--music", default=DEFAULT_MUSIC)
     parser.add_argument("--filler", default=DEFAULT_FILLER)
+    parser.add_argument("--filler-dir", default=None,
+                        help="pick a random offair-music-*.mp4 from this directory per reel")
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--count", type=int, default=6)
     parser.add_argument("--videos", type=int, default=1, help="music videos per reel")
@@ -184,8 +187,12 @@ def main(argv=None):
     if len(bumpers) < 2 or len(videos) < 1:
         print(f"need 2 clean bumpers and 1 video, found {len(bumpers)} and {len(videos)}")
         return 2
-    if not os.path.exists(args.filler):
-        print(f"filler not found: {args.filler}")
+    fillers = [args.filler]
+    if args.filler_dir:
+        fillers = sorted(glob.glob(os.path.join(args.filler_dir, "offair-music-*.mp4")))
+    missing = [path for path in fillers if not os.path.exists(path)]
+    if not fillers or missing:
+        print(f"filler not found: {missing or args.filler_dir or args.filler}")
         return 2
     used_file = args.used_file or os.path.join(args.out, "used-tracks.json")
     used = set()
@@ -206,7 +213,8 @@ def main(argv=None):
         chosen = random.sample(videos, args.videos)
         print(f"reel {index}: " + ", ".join(os.path.basename(v)[:40] for v in chosen), flush=True)
         try:
-            build_reel(bumpers, chosen[0], args.filler, target, args.filler_seconds,
+            filler = random.choice(fillers)
+            build_reel(bumpers, chosen[0], filler, target, args.filler_seconds,
                        args.lufs, args.bed_lufs)
         except RuntimeError as exc:
             print(f"  failed: {exc}")
