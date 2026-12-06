@@ -497,12 +497,16 @@ LINEUP_BLOCKS = {f"AS-{index}" for index in range(1, len(AS_SLOTS) + 1)}
 DEDICATED_BLOCKS = (
     "TOON-SAT",
     "TOON-SUN",
+    "TT",
+    "TTG",
 ) + tuple(f"AS-{index}" for index in range(1, len(AS_SLOTS) + 1))
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
 ALTERNATES = {
     "TOON-SAT": ["Dragon Ball Z"],
     "TOON-SUN": ["Naruto"],
+    "TT": ["Teen Titans"],
+    "TTG": ["Teen Titans Go!"],
 }
 ALTERNATES.update({
     f"AS-{index}": [show] for index, show in enumerate(AS_SLOTS, start=1)
@@ -548,10 +552,10 @@ def as_lineup_rows(name):
         for index, time in enumerate(times)
     ]
 WEEKDAY_PRIME = [
-    ("18:00:00", "CC-SERIAL", None),
-    ("18:30:00", "CC-SERIAL", None),
+    ("18:00:00", "TT", None),
+    ("18:30:00", "TTG", None),
     ("19:00:00", "SERIOUS", None),
-    ("19:30:00", "CC-SERIAL", None),
+    ("19:30:00", "TTG", None),
 ]
 FRIDAY_PRIME = [
     ("18:00:00", "SERIOUS", None),
@@ -560,8 +564,8 @@ FRIDAY_PRIME = [
     ("19:30:00", "SERIOUS", None),
 ]
 WEEKEND_EVE = [
-    ("16:00:00", "CC-HV", None),
-    ("16:30:00", "CC-HV", None),
+    ("16:00:00", "TTG", None),
+    ("16:30:00", "TTG", None),
     ("17:00:00", "CC-HV", None),
     ("17:30:00", "CC", None),
 ]
@@ -1343,18 +1347,8 @@ def plan_dedicated(catalogue, bands):
         if pick is None:
             pick = pick_alternate(catalogue, block, band,
                                   set() if block in LINEUP_BLOCKS else used)
-        if pick is None:
-            pick = next(
-                (
-                    row
-                    for row in catalogue
-                    if row["role"] == "BENCH"
-                    and row["available"]
-                    and row["show_id"] not in used
-                    and band_allows(band, row["dopamine"])
-                ),
-                None,
-            )
+        # No generic BENCH fallback: a block whose show is not fetched must
+        # leave its slot to the band fallback, not air an unrelated reserve.
         if pick is None:
             warn(f"{block}: no content")
             continue
