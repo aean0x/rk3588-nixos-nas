@@ -476,66 +476,36 @@ ROTATION_FALLBACK = {
 # The first Adult Swim slot of each weekend night is a fixed opener.
 # Weekend Adult Swim is a curated one-show-per-slot lineup, not the shuffle
 # rotation: a five-to-eight show pool otherwise repeats a show for hours.
-AS_LINEUPS = {
-    "AS-FRI": [
-        "Trigun",
-        "Samurai Champloo",
-        "Outlaw Star",
-        "The Big O",
-        "Rick and Morty",
-        "South Park",
-        "Smiling Friends",
-    ],
-    "AS-SAT": [
-        "Cowboy Bebop",
-        "Outlaw Star",
-        "The Big O",
-        "Rick and Morty",
-        "South Park",
-        "Smiling Friends",
-        "Samurai Champloo",
-    ],
-    "AS-SUN": [
-        "Cowboy Bebop",
-        "Trigun",
-        "Outlaw Star",
-        "The Big O",
-        "Rick and Morty",
-        "South Park",
-        "Smiling Friends",
-    ],
-}
+# Weekend Adult Swim is a curated one-show-per-slot lineup. Each slot is a
+# shared block with a single-show collection, referenced by all three weekend
+# templates, so a show's enumerator advances once per airing instead of once
+# per night; each night starts at a different show.
+AS_SLOTS = [
+    "Samurai Champloo",
+    "Cowboy Bebop",
+    "Trigun",
+    "Outlaw Star",
+    "The Big O",
+    "Rick and Morty",
+    "South Park",
+    "Smiling Friends",
+]
+AS_START = {"AS-FRIDAY": 1, "AS-SATURDAY": 2, "AS-SUNDAY": 0}
 
-LINEUP_BLOCKS = {
-    f"{prefix}-{index}"
-    for prefix, lineup in AS_LINEUPS.items()
-    for index in range(1, len(lineup) + 1)
-}
+LINEUP_BLOCKS = {f"AS-{index}" for index in range(1, len(AS_SLOTS) + 1)}
 
 DEDICATED_BLOCKS = (
     "TOON-SAT",
     "TOON-SUN",
-    "AS-FRI",
-    "AS-SAT",
-    "AS-SUN",
-) + tuple(
-    f"{prefix}-{index}"
-    for prefix, lineup in AS_LINEUPS.items()
-    for index in range(1, len(lineup) + 1)
-)
+) + tuple(f"AS-{index}" for index in range(1, len(AS_SLOTS) + 1))
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
 ALTERNATES = {
     "TOON-SAT": ["Dragon Ball Z"],
     "TOON-SUN": ["Naruto"],
-    "AS-FRI": ["Cowboy Bebop"],
-    "AS-SAT": ["Trigun"],
-    "AS-SUN": ["Samurai Champloo"],
 }
 ALTERNATES.update({
-    f"{prefix}-{index}": [show]
-    for prefix, lineup in AS_LINEUPS.items()
-    for index, show in enumerate(lineup, start=1)
+    f"AS-{index}": [show] for index, show in enumerate(AS_SLOTS, start=1)
 })
 
 
@@ -569,10 +539,13 @@ SAT_CC_HV = block_rows([(t, "CC-HV") for t in half_hour_rows((16, 0), (17, 0))])
 TOONAMI_PRIME = block_rows([(t, "TOONAMI") for t in half_hour_rows((18, 30), (19, 30))])
 
 
-def as_lineup_rows(prefix):
+def as_lineup_rows(name):
+    """Eight slots starting at that night's show; every slot is used once."""
+    offset = AS_START[name]
+    times = half_hour_rows((20, 0), (23, 30))
     return [
-        (time, f"{prefix}-{index}", None)
-        for index, time in enumerate(half_hour_rows((20, 30), (23, 30)), start=1)
+        (time, f"AS-{(offset + index) % len(AS_SLOTS) + 1}", None)
+        for index, time in enumerate(times)
     ]
 WEEKDAY_PRIME = [
     ("18:00:00", "CC-SERIAL", None),
@@ -597,13 +570,13 @@ TEMPLATE_GRID = {
     "T-WEEKDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
     + [("20:00:00", "AS", None)] + AS_LATE,
     "T-FRIDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + FRIDAY_PRIME
-    + [("20:00:00", "AS-FRI", None)] + as_lineup_rows("AS-FRI"),
+    + as_lineup_rows("AS-FRIDAY"),
     "T-SATURDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SAT", None)] + TOONAMI_PRIME
-    + [("20:00:00", "AS-SAT", None)] + as_lineup_rows("AS-SAT"),
+    + as_lineup_rows("AS-SATURDAY"),
     "T-SUNDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SUN", None)] + TOONAMI_PRIME
-    + [("20:00:00", "AS-SUN", None)] + as_lineup_rows("AS-SUN"),
+    + as_lineup_rows("AS-SUNDAY"),
 }
 
 # Deco windows. The Toonami bumper pool runs on Saturday and Sunday prime

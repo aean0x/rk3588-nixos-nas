@@ -86,23 +86,29 @@ Gaps between episodes are break reels, never a stack of bumpers. A reel is
 
 ### Weekend Adult Swim lineups
 
-Weekend nights are curated, not shuffled: eight distinct shows, one per slot.
-The weekday window keeps the `AS` rotation.
+Weekend nights are curated, not shuffled: eight distinct shows, one per slot,
+and every show is a **shared** block (`AS-1`..`AS-8`) so its episode
+enumerator advances once per airing instead of once per night. Each night
+starts at a different slot and wraps:
 
-| Slot | Friday | Saturday | Sunday |
-|---|---|---|---|
-| 20:00 | `AS-FRI`: Cowboy Bebop | `AS-SAT`: Trigun | `AS-SUN`: Samurai Champloo |
-| 20:30 | `AS-FRI-1`: Trigun | `AS-SAT-1`: Cowboy Bebop | `AS-SUN-1`: Cowboy Bebop |
-| 21:00 | `AS-FRI-2`: Samurai Champloo | `AS-SAT-2`: Outlaw Star | `AS-SUN-2`: Trigun |
-| 21:30 | `AS-FRI-3`: Outlaw Star | `AS-SAT-3`: The Big O | `AS-SUN-3`: Outlaw Star |
-| 22:00 | `AS-FRI-4`: The Big O | `AS-SAT-4`: Rick and Morty | `AS-SUN-4`: The Big O |
-| 22:30 | `AS-FRI-5`: Rick and Morty | `AS-SAT-5`: South Park | `AS-SUN-5`: Rick and Morty |
-| 23:00 | `AS-FRI-6`: South Park | `AS-SAT-6`: Smiling Friends | `AS-SUN-6`: South Park |
-| 23:30 | `AS-FRI-7`: Smiling Friends | `AS-SAT-7`: Samurai Champloo | `AS-SUN-7`: Smiling Friends |
+| Slot | Block | Show |
+|---|---|---|
+| 1 | `AS-1` | Samurai Champloo |
+| 2 | `AS-2` | Cowboy Bebop |
+| 3 | `AS-3` | Trigun |
+| 4 | `AS-4` | Outlaw Star |
+| 5 | `AS-5` | The Big O |
+| 6 | `AS-6` | Rick and Morty |
+| 7 | `AS-7` | South Park |
+| 8 | `AS-8` | Smiling Friends |
 
-Each slot is its own dedicated block with a single-show collection, so the
-episode order is serial per show and a show cannot repeat within a night. The
-weekly order changes so the lineup is not identical every weekend.
+| Night | 20:00 start | Order |
+|---|---|---|
+| Friday | `AS-2` | Bebop, Trigun, Outlaw Star, Big O, Rick and Morty, South Park, Smiling Friends, Champloo |
+| Saturday | `AS-3` | Trigun, Outlaw Star, Big O, Rick and Morty, South Park, Smiling Friends, Champloo, Bebop |
+| Sunday | `AS-1` | Champloo, Bebop, Trigun, Outlaw Star, Big O, Rick and Morty, South Park, Smiling Friends |
+
+The weekday window keeps the `AS` rotation (shuffled pool).
 
 ## 4. Dedicated blocks
 
