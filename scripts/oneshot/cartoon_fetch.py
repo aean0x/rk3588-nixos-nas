@@ -122,7 +122,7 @@ YT_FORMAT = (
 YOUTUBE_PLAYLIST_FILTER = "EgIQAw%253D%253D"
 
 FFPROBE = "ffprobe"
-YTDLP = "yt-dlp"
+YTDLP = shutil.which("yt-dlp") or "yt-dlp"
 CURL = "curl"
 
 NORMALIZE_RE = re.compile(r"[^a-z0-9]+")
@@ -1056,7 +1056,13 @@ def pull_torrent(args, row, torrent, entry):
     return attempted, passed, total_bytes
 
 
+def ytdlp_available():
+    return shutil.which("yt-dlp") is not None
+
+
 def ytdlp_json(extra):
+    if not ytdlp_available():
+        raise RuntimeError("yt-dlp not installed")
     result = subprocess.run(
         [YTDLP, "--flat-playlist", "-J", *extra],
         capture_output=True,
@@ -1334,6 +1340,40 @@ def finish_torrent(args, active, key, torrent, state, failure):
     job = unit.job
     job.inflight -= 1
     entry = job.entry
+    if failure is None and torrent is not None and getattr(args, "cloud", False):
+        files = kept_files(torrent)
+        legacy = sum(
+            1
+            for item in files
+            if Path(str(item.get("name") or "")).suffix.lower() in LEGACY_VIDEO_EXTS
+        )
+        usable = (
+            len(files) >= MIN_TORRENT_FILES
+            and (legacy * 2 <= len(files))
+            and bool(files)
+        )
+        if usable:
+            entry["status"] = "cloud"
+            entry["torrent_id"] = unit.torrent_id
+            log_line(
+                entry,
+                f"{job.show}: torrent {unit.torrent_id} stays in the account; "
+                "cloud index will symlink it",
+            )
+            job.ok += 1
+        else:
+            job.failed += 1
+            log_line(
+                entry,
+                f"{job.show}: torrent {unit.torrent_id} has {len(files)} files "
+                f"({legacy} legacy); not a season pack, next candidate",
+            )
+            try:
+                delete_torrent(unit.torrent_id)
+            except RuntimeError as exc:
+                print(f"delete torrent {unit.torrent_id} failed: {exc}", file=sys.stderr)
+        save_state(args.state, state)
+        return
     if failure is None and torrent is not None:
         attempted, passed, _ = pull_torrent(args, job.row, torrent, entry)
         ratio = 1.0 if attempted == 0 else passed / attempted
@@ -1627,6 +1667,12 @@ def build_parser():
     )
     parser.add_argument(
         "--no-youtube", action="store_true", help="disable the YouTube fallback"
+    )
+    parser.add_argument(
+        "--cloud",
+        action="store_true",
+        help="leave finished torrents in the TorBox account and mark them cloud; "
+        "index them through the WebDAV symlink tree instead of pulling to disk",
     )
     return parser
 
