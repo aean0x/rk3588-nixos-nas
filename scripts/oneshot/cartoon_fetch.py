@@ -1338,12 +1338,19 @@ def prepare_job(args, job, state):
 def finalize_job(args, job, state):
     entry = job.entry
     if job.ok > 0:
-        entry["status"] = "done"
-        entry["source"] = "torbox"
-        log_line(
-            entry,
-            f"{job.show}: done (torbox), {entry['files_ok']} files on disk",
+        # In cloud mode the indexer owns the terminal transition: it links the
+        # pack from the mount and writes cloud. Overwriting submitted with done
+        # here stranded every cloud submission unlinked.
+        cloud_pending = getattr(args, "cloud", False) and entry.get("status") in (
+            "submitted", "cloud"
         )
+        if not cloud_pending:
+            entry["status"] = "done"
+            entry["source"] = "torbox"
+            log_line(
+                entry,
+                f"{job.show}: done (torbox), {entry['files_ok']} files on disk",
+            )
     elif args.no_youtube:
         entry["status"] = "failed"
         log_line(
