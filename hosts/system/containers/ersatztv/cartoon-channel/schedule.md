@@ -67,7 +67,7 @@ Server local time. All days run 48 half-hour slots; nothing is ever dead air.
 | 18:00 | `TOON-SAT` (Dragon Ball Z) / `TOON-SUN` (Naruto) |
 | 18:30-19:30 | `TOONAMI` |
 | 20:00 | `AS-SAT` (Trigun) / `AS-SUN` (Samurai Champloo) |
-| 20:30-23:30 | `AS` |
+| 20:30-23:30 | curated lineup, one show per slot (below) |
 
 ## 3. Breaks
 
@@ -83,6 +83,26 @@ Gaps between episodes are break reels, never a stack of bumpers. A reel is
   `[adult swim]` cards in `breaks/adultswim`.
 - A deco whose reel pool is empty falls back to the main reel pool, so a gap
   can never be silent or fill with bare bumpers.
+
+### Weekend Adult Swim lineups
+
+Weekend nights are curated, not shuffled: eight distinct shows, one per slot.
+The weekday window keeps the `AS` rotation.
+
+| Slot | Friday | Saturday | Sunday |
+|---|---|---|---|
+| 20:00 | `AS-FRI`: Cowboy Bebop | `AS-SAT`: Trigun | `AS-SUN`: Samurai Champloo |
+| 20:30 | `AS-FRI-1`: Trigun | `AS-SAT-1`: Cowboy Bebop | `AS-SUN-1`: Cowboy Bebop |
+| 21:00 | `AS-FRI-2`: Samurai Champloo | `AS-SAT-2`: Outlaw Star | `AS-SUN-2`: Trigun |
+| 21:30 | `AS-FRI-3`: Outlaw Star | `AS-SAT-3`: The Big O | `AS-SUN-3`: Outlaw Star |
+| 22:00 | `AS-FRI-4`: The Big O | `AS-SAT-4`: Rick and Morty | `AS-SUN-4`: The Big O |
+| 22:30 | `AS-FRI-5`: Rick and Morty | `AS-SAT-5`: South Park | `AS-SUN-5`: Rick and Morty |
+| 23:00 | `AS-FRI-6`: South Park | `AS-SAT-6`: Smiling Friends | `AS-SUN-6`: South Park |
+| 23:30 | `AS-FRI-7`: Smiling Friends | `AS-SAT-7`: Samurai Champloo | `AS-SUN-7`: Smiling Friends |
+
+Each slot is its own dedicated block with a single-show collection, so the
+episode order is serial per show and a show cannot repeat within a night. The
+weekly order changes so the lineup is not identical every weekend.
 
 ## 4. Dedicated blocks
 

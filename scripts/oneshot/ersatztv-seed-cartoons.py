@@ -474,12 +474,54 @@ ROTATION_FALLBACK = {
 }
 
 # The first Adult Swim slot of each weekend night is a fixed opener.
+# Weekend Adult Swim is a curated one-show-per-slot lineup, not the shuffle
+# rotation: a five-to-eight show pool otherwise repeats a show for hours.
+AS_LINEUPS = {
+    "AS-FRI": [
+        "Trigun",
+        "Samurai Champloo",
+        "Outlaw Star",
+        "The Big O",
+        "Rick and Morty",
+        "South Park",
+        "Smiling Friends",
+    ],
+    "AS-SAT": [
+        "Cowboy Bebop",
+        "Outlaw Star",
+        "The Big O",
+        "Rick and Morty",
+        "South Park",
+        "Smiling Friends",
+        "Samurai Champloo",
+    ],
+    "AS-SUN": [
+        "Cowboy Bebop",
+        "Trigun",
+        "Outlaw Star",
+        "The Big O",
+        "Rick and Morty",
+        "South Park",
+        "Smiling Friends",
+    ],
+}
+
+LINEUP_BLOCKS = {
+    f"{prefix}-{index}"
+    for prefix, lineup in AS_LINEUPS.items()
+    for index in range(1, len(lineup) + 1)
+}
+
 DEDICATED_BLOCKS = (
     "TOON-SAT",
     "TOON-SUN",
     "AS-FRI",
     "AS-SAT",
     "AS-SUN",
+) + tuple(
+    f"{prefix}-{index}"
+    for prefix, lineup in AS_LINEUPS.items()
+    for index in range(1, len(lineup) + 1)
 )
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
@@ -490,6 +532,11 @@ ALTERNATES = {
     "AS-SAT": ["Trigun"],
     "AS-SUN": ["Samurai Champloo"],
 }
+ALTERNATES.update({
+    f"{prefix}-{index}": [show]
+    for prefix, lineup in AS_LINEUPS.items()
+    for index, show in enumerate(lineup, start=1)
+})
 
 
 def half_hour_rows(first, last):
@@ -520,6 +567,13 @@ SAT_SERIOUS = block_rows([(t, "SERIOUS") for t in half_hour_rows((9, 0), (11, 0)
 SAT_CC = block_rows([(time, "CC") for time in half_hour_rows((11, 30), (15, 30))])
 SAT_CC_HV = block_rows([(t, "CC-HV") for t in half_hour_rows((16, 0), (17, 0))])
 TOONAMI_PRIME = block_rows([(t, "TOONAMI") for t in half_hour_rows((18, 30), (19, 30))])
+
+
+def as_lineup_rows(prefix):
+    return [
+        (time, f"{prefix}-{index}", None)
+        for index, time in enumerate(half_hour_rows((20, 30), (23, 30)), start=1)
+    ]
 WEEKDAY_PRIME = [
     ("18:00:00", "CC-SERIAL", None),
     ("18:30:00", "CC-SERIAL", None),
@@ -543,13 +597,13 @@ TEMPLATE_GRID = {
     "T-WEEKDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
     + [("20:00:00", "AS", None)] + AS_LATE,
     "T-FRIDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + FRIDAY_PRIME
-    + [("20:00:00", "AS-FRI", None)] + AS_LATE,
+    + [("20:00:00", "AS-FRI", None)] + as_lineup_rows("AS-FRI"),
     "T-SATURDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SAT", None)] + TOONAMI_PRIME
-    + [("20:00:00", "AS-SAT", None)] + AS_LATE,
+    + [("20:00:00", "AS-SAT", None)] + as_lineup_rows("AS-SAT"),
     "T-SUNDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SUN", None)] + TOONAMI_PRIME
-    + [("20:00:00", "AS-SUN", None)] + AS_LATE,
+    + [("20:00:00", "AS-SUN", None)] + as_lineup_rows("AS-SUN"),
 }
 
 # Deco windows. The Toonami bumper pool runs on Saturday and Sunday prime
@@ -1314,7 +1368,8 @@ def plan_dedicated(catalogue, bands):
             (row for row in catalogue if row["role"] == block and row["available"]), None
         )
         if pick is None:
-            pick = pick_alternate(catalogue, block, band, used)
+            pick = pick_alternate(catalogue, block, band,
+                                  set() if block in LINEUP_BLOCKS else used)
         if pick is None:
             pick = next(
                 (
