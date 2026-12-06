@@ -458,6 +458,7 @@ ROTATIONS = (
     "R-TOONAMI",
     "R-AS",
     "R-SHORTS",
+    "R-TTG",
 )
 
 # A rotation with no available shows airs its partner instead.
@@ -471,6 +472,7 @@ ROTATION_FALLBACK = {
     "R-TOONAMI": "R-SERIOUS",
     "R-AS": "R-SERIOUS",
     "R-SHORTS": "R-CC",
+    "R-TTG": "R-CC",
 }
 
 # The first Adult Swim slot of each weekend night is a fixed opener.
@@ -498,7 +500,6 @@ DEDICATED_BLOCKS = (
     "TOON-SAT",
     "TOON-SUN",
     "TT",
-    "TTG",
 ) + tuple(f"AS-{index}" for index in range(1, len(AS_SLOTS) + 1))
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
@@ -506,7 +507,6 @@ ALTERNATES = {
     "TOON-SAT": ["Dragon Ball Z"],
     "TOON-SUN": ["Naruto"],
     "TT": ["Teen Titans"],
-    "TTG": ["Teen Titans Go!"],
 }
 ALTERNATES.update({
     f"AS-{index}": [show] for index, show in enumerate(AS_SLOTS, start=1)
@@ -1506,9 +1506,14 @@ def write_schedule(conn, catalogue):
                VALUES (?, ?, NULL)''',
             (serial_id, row["show_id"]),
         )
-        # One item: a second identical item would replay the same episode.
-        # A short episode simply leaves the rest of the block to the deco.
-        item_count = 1
+        # History is keyed by BlockId + collection, not by BlockItem id, so a
+        # second item continues to the next episode instead of replaying. Size
+        # the block from the episode length: an 11-minute show gets two items
+        # per 30-minute slot, a 22-minute show gets one.
+        median_seconds = row.get("median_seconds")
+        item_count = (
+            max(1, int(29 * 60 // median_seconds)) if median_seconds else 1
+        )
         for index in range(1, item_count + 1):
             insert_block_item(
                 conn,
