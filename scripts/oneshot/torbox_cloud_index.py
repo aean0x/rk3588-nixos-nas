@@ -708,7 +708,8 @@ def main(argv=None):
                 continue
             try:
                 torrents = {str(item.get("id")): item for item in cf.list_torrents()}
-                ids = [key for key in entry.get("torrent_ids", []) if key in torrents]
+                ids = [key for key in (str(value) for value in entry.get("torrent_ids", []))
+                       if key in torrents]
                 if not ids:
                     entry["status"] = "pending"
                     continue

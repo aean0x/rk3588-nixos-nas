@@ -1,5 +1,5 @@
 show,year,origin,category,dopamine,maturity,format_min,role,wildcard,anime,query,exclude,scope,notes
-Adventure Time,2010,Cartoon Network,EngagingSerial,4,PG,12,R-CC-HV,N,N,Adventure Time,,,
+Adventure Time,2010,Cartoon Network,EngagingSerial,4,PG,12,R-CC-HV,N,N,Adventure Time,pora|przygod|dvo|dubbing|russian|polish|german|italian|spanish|french|rus|ita|esp|fra|ger,,
 Aqua Teen Hunger Force,2000,Adult Swim,Filler,4,TV-MA,12,R-AS,N,N,Aqua Teen Hunger Force,,,
 Cowboy Bebop,2001,Adult Swim,CasualSerial,3,FamilyNight,24,R-AS,N,Y,Cowboy Bebop,live action|netflix|knockin,,FAMILY-QUEUE-1
 Outlaw Star,2001,Toonami; Adult Swim,CasualSerial,3,FamilyNight,24,R-AS,Y,Y,Outlaw Star dub,,,fan service; ep 23 was skipped on Toonami

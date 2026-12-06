@@ -134,6 +134,7 @@ FOLDER_EP_RE = re.compile(r"(?i)(?:\be|\bep|episode)[ ._-]?(\d{1,3})")
 DASH_EP_RE = re.compile(r" - (\d{2,3})\b")
 ABS_EP_RE = re.compile(r"(?:^|[ ._\[-])(\d{2,4})(?=[ ._\]-]|v\d|$)")
 SEGMENT_RE = re.compile(r"[Ss]\d+[Ee]\d+([ab])\b")
+CLOUD_MODE = False
 SKIP_FILE_RE = re.compile(
     r"(?i)sample|trailer|featurette|extras?\b|ncop|nced|creditless"
 )
@@ -361,6 +362,26 @@ def candidate_from_torrent(torrent):
         return None
 
 
+CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+SINGLE_EPISODE_RE = re.compile(r"\bS\d{1,2}E\d{1,3}\b", re.I)
+PACK_RE = re.compile(r"season|complete|series|collection", re.I)
+
+
+def usable_release(name):
+    """Reject releases that cannot fill a rotation slot.
+
+    A foreign voice-over pack (Cyrillic label, no ENG marker) or a single
+    episode torrent never becomes a season on this channel; both used to be
+    submitted and deleted after the transfer, which is waste.
+    """
+    lower = (name or "").lower()
+    if CYRILLIC_RE.search(name or "") and "eng" not in lower:
+        return False
+    if SINGLE_EPISODE_RE.search(name or "") and not PACK_RE.search(name or ""):
+        return False
+    return True
+
+
 def rank_candidates(row, torrents):
     ranked = []
     for torrent in torrents or []:
@@ -368,6 +389,8 @@ def rank_candidates(row, torrents):
         if cand is None or not cand["magnet"] or not cand["raw_title"]:
             continue
         if not candidate_ok(row, cand):
+            continue
+        if not usable_release(cand["raw_title"]):
             continue
         cand["score"] = candidate_score(row, cand)
         cand["key"] = cand["hash"] or cand["raw_title"]
@@ -672,7 +695,7 @@ def season_candidates(row, imdb_id, season):
     candidates = cached_candidates(row, pack or [])
     if candidates:
         return candidates
-    if pack is not None:
+    if pack is not None and not CLOUD_MODE:
         episodes = collect_episode_streams(imdb_id, season)
         candidates = cached_candidates(row, episodes)
         if candidates:
@@ -1130,7 +1153,11 @@ def youtube_fallback(args, job):
         + "&sp="
         + YOUTUBE_PLAYLIST_FILTER
     )
-    listing = ytdlp_json(["--playlist-end", "10", search_url])
+    try:
+        listing = ytdlp_json(["--playlist-end", "10", search_url])
+    except RuntimeError as exc:
+        log_line(entry, f"{row['show']}: YouTube fallback unavailable ({exc})")
+        return 0
     playlists = []
     for item in listing.get("entries") or []:
         if item.get("_type") != "playlist":
@@ -1351,10 +1378,17 @@ def finish_torrent(args, active, key, torrent, state, failure):
             len(files) >= MIN_TORRENT_FILES
             and (legacy * 2 <= len(files))
             and bool(files)
+            and usable_release(torrent.get("name") or "")
         )
         if usable:
-            entry["status"] = "cloud"
+            # The symlink indexer links and gates the pack from the mount; it
+            # expects the torrent to be submitted, then marks the show cloud.
+            entry["status"] = "submitted"
             entry["torrent_id"] = unit.torrent_id
+            ids = entry.setdefault("torrent_ids", [])
+            key = str(unit.torrent_id)
+            if key not in [str(value) for value in ids]:
+                ids.append(key)
             log_line(
                 entry,
                 f"{job.show}: torrent {unit.torrent_id} stays in the account; "
@@ -1678,7 +1712,9 @@ def build_parser():
 
 
 def main(argv=None):
+    global CLOUD_MODE
     args = build_parser().parse_args(argv)
+    CLOUD_MODE = bool(args.cloud)
     if args.max_active < 1:
         die("--max-active must be at least 1")
     if args.reserve_gib < 0:
