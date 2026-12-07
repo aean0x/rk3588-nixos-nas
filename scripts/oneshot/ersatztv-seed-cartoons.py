@@ -1188,6 +1188,17 @@ def opener_pool_has_items(conn, smart_name):
     return row is not None
 
 
+def insert_block_item_guide(conn, block_id, index, collection_id, playback_order, guide):
+    conn.execute(
+        '''INSERT INTO "BlockItem" ("Index", "BlockId", "CollectionType", "CollectionId",
+                                   "MediaItemId", "MultiCollectionId", "SmartCollectionId",
+                                   "PlaybackOrder", "IncludeInProgramGuide", "DisableWatermarks",
+                                   "SearchQuery", "SearchTitle")
+           VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, ?, 0, NULL, NULL)''',
+        (index, block_id, COLLECTION_TYPE_COLLECTION, collection_id, playback_order, guide),
+    )
+
+
 def insert_smart_block_item(conn, block_id, index, smart_id, playback_order):
     conn.execute(
         '''INSERT INTO "BlockItem" ("Index", "BlockId", "CollectionType", "CollectionId",
@@ -1697,9 +1708,10 @@ def write_schedule(conn, catalogue):
         index = 1
         opener = opener_collections.get(opener_pool or "")
         if opener and opener[1] > 0:
-            insert_block_item(
-                conn, block_id, index, COLLECTION_TYPE_COLLECTION, opener[0], None,
-                PLAYBACK_ORDER_SHUFFLE,
+            # The opener is a 6-second card: keep it out of the programme guide
+            # so the slot is titled by the show, not by the card's file name.
+            insert_block_item_guide(
+                conn, block_id, index, opener[0], PLAYBACK_ORDER_SHUFFLE, 0
             )
             index += 1
         insert_block_item(

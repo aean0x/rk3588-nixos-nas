@@ -60,10 +60,11 @@ in
           --dir-cache-time 30s \
           --poll-interval 0 \
           --buffer-size 32M \
-          --vfs-read-ahead 128M \
-          --vfs-read-chunk-size 32M \
-          --vfs-read-chunk-size-limit 256M \
-          --low-level-retries 10 \
+          --vfs-read-ahead 32M \
+          --vfs-read-chunk-size 8M \
+          --vfs-read-chunk-size-limit 64M \
+          --low-level-retries 20 \
+          --retries 5 \
           --timeout 5m \
           --contimeout 30s \
           --umask 022

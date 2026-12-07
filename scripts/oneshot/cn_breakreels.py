@@ -129,7 +129,9 @@ def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LU
     with tempfile.TemporaryDirectory(prefix="reel-") as tmp:
         parts = []
         first = os.path.join(tmp, "open.mp4")
-        encode_part(opener, first, 12, lufs)
+        # Use the bumper's real length; the old fixed 12 s cut long AS cards.
+        bumper_info = probe(opener) or {}
+        encode_part(opener, first, min(bumper_info.get("duration") or 12, 20), lufs)
         parts.append(first)
         music = os.path.join(tmp, "music.mp4")
         encode_part(video, music, probe(video)["duration"], lufs)
@@ -206,8 +208,8 @@ def main(argv=None):
     if args.allow_file:
         approved = set(json.load(open(args.allow_file, encoding="utf-8")))
         videos = [path for path in videos if path in approved]
-    if len(bumpers) < 2 or len(videos) < 1:
-        print(f"need 2 clean bumpers and 1 video, found {len(bumpers)} and {len(videos)}")
+    if len(bumpers) < 1 or len(videos) < 1:
+        print(f"need 1 clean bumper and 1 video, found {len(bumpers)} and {len(videos)}")
         return 2
     fillers = [args.filler]
     if args.filler_dir:
