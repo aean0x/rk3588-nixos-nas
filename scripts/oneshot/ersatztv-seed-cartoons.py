@@ -555,7 +555,7 @@ WEEKDAY_PRIME = [
     ("18:00:00", "TT", None),
     ("18:30:00", "TTG", None),
     ("19:00:00", "SERIOUS", None),
-    ("19:30:00", "TTG", None),
+    ("19:30:00", "CC-SERIAL", None),
 ]
 FRIDAY_PRIME = [
     ("18:00:00", "SERIOUS", None),
@@ -565,7 +565,7 @@ FRIDAY_PRIME = [
 ]
 WEEKEND_EVE = [
     ("16:00:00", "TTG", None),
-    ("16:30:00", "TTG", None),
+    ("16:30:00", "CC-HV", None),
     ("17:00:00", "CC-HV", None),
     ("17:30:00", "CC", None),
 ]

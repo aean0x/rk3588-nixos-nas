@@ -43,7 +43,8 @@ Server local time. All days run 48 half-hour slots; nothing is ever dead air.
 | 09:00-14:00 | `BOOM` |
 | 14:30-17:30 | `CC` |
 | 18:00 | `TT` (Teen Titans) |
-| 18:30, 19:30 | `TTG` (Teen Titans Go!, two episodes per slot) |
+| 18:30 | `TTG` (Teen Titans Go!, two episodes) |
+| 19:30 | `CC-SERIAL` |
 | 19:00 | `SERIOUS` (one serious show) |
 | 20:00-23:30 | `AS` (random); 20:00 is the adult block start |
 
@@ -118,7 +119,7 @@ The weekday window keeps the `AS` rotation (shuffled pool).
 | `TOON-SAT` | Dragon Ball Z | Toonami prime opens on the strongest serial |
 | `TOON-SUN` | Naruto | Same slot, different series by request |
 | `TT` | Teen Titans | Weekday 18:00 |
-| `TTG` | Teen Titans Go! | Rotation, two 11-minute episodes per slot (weekday 18:30/19:30, weekend 16:00/16:30) |
+| `TTG` | Teen Titans Go! | Rotation, one half-hour slot per day with two 11-minute episodes (weekday 18:30, weekend 16:00) |
 | `AS-FRI` | Cowboy Bebop | Friday Adult Swim opens here |
 | `AS-SAT` | Trigun | Saturday opener |
 | `AS-SUN` | Samurai Champloo | Sunday opener |
