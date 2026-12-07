@@ -189,6 +189,21 @@ def dir_path_index(mount, dirname, depth=2):
     return index
 
 
+def stale_pack(torrent, hours=24):
+    """True when a pack has been in the account longer than the cutoff."""
+    created = torrent.get("created_at")
+    if not created:
+        return False
+    try:
+        from datetime import datetime, timezone
+
+        when = datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+        age = datetime.now(timezone.utc) - when
+        return age.total_seconds() > hours * 3600
+    except ValueError:
+        return False
+
+
 def planned_links(row, torrent):
     """(name, file_id, (season, episode), suffix, extension) per usable file."""
     files = cf.kept_files(torrent)
@@ -723,6 +738,35 @@ def main(argv=None):
                     ok, message = link_files(args, row, ready[torrent_id], entry)
                     cf.log_line(entry, f"{show}: {message}")
                     print(f"{show}: {message}", flush=True)
+                    if not ok and stale_pack(ready[torrent_id]):
+                        # A pack whose files never publish will otherwise keep
+                        # the show submitted forever and never let the rest of
+                        # its seasons reach cloud. A pack that linked part of
+                        # its files keeps the torrent (deleting it would kill
+                        # those links) but stops being retried; a pack with no
+                        # links at all is junk and goes.
+                        if "linked" in message and not message.startswith("0/"):
+                            counts = entry.setdefault("linked_counts", {})
+                            counts[torrent_id] = int(entry.get("files_ok") or 0)
+                            entry["files_ok"] = sum(counts.values())
+                            linked.append(torrent_id)
+                            entry["linked_ids"] = linked
+                            cf.log_line(
+                                entry,
+                                f"{show}: accepted partial pack {torrent_id} ({message})",
+                            )
+                            print(
+                                f"{show}: accepted partial pack {torrent_id}",
+                                flush=True,
+                            )
+                        else:
+                            drop_torrent(entry, torrent_id)
+                            cf.log_line(
+                                entry,
+                                f"{show}: dropped stale pack {torrent_id} ({message})",
+                            )
+                            print(f"{show}: dropped stale pack {torrent_id}", flush=True)
+                        continue
                     if ok:
                         # Every linked pack keeps its own episode count.
                         counts = entry.setdefault("linked_counts", {})

@@ -1516,14 +1516,10 @@ def write_schedule(conn, catalogue):
                VALUES (?, ?, NULL)''',
             (serial_id, row["show_id"]),
         )
-        # History is keyed by BlockId + collection, not by BlockItem id, so a
-        # second item continues to the next episode instead of replaying. Size
-        # the block from the episode length: an 11-minute show gets two items
-        # per 30-minute slot, a 22-minute show gets one.
-        median_seconds = row.get("median_seconds")
-        item_count = (
-            max(1, int(29 * 60 // median_seconds)) if median_seconds else 1
-        )
+        # A dedicated block with two items replayed the same episode (S07E47
+        # twice with TTG), so it keeps one item per slot. Short shows belong in
+        # a one-member rotation, which advances items, when they need two.
+        item_count = 1
         for index in range(1, item_count + 1):
             insert_block_item(
                 conn,
