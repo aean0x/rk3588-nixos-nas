@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 
 ARCHIVE = "AdultswimBumps"
-ROOT = "/media/Videos/Other Videos/cartoon-channel/breaks/as-bumps"
+ROOT = "/media/.cartoon-src/as-bumps"
 SHOWS = {
     "bebop": ["bebop"], "trigun": ["trigun"], "champloo": ["champloo"],
     "outlaw": ["outlaw"], "bigo": ["big_o", "big-o", "the_big_o"],

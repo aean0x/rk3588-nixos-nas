@@ -451,6 +451,9 @@ SMART_COLLECTIONS = {
         )
     },
     "BRK-TT-REEL": "type:other_video AND tag:ttreel",
+    "OPEN-AS": "type:other_video AND tag:opener-as",
+    "OPEN-TOON": "type:other_video AND tag:opener-toon",
+    "OPEN-TT": "type:other_video AND tag:opener-tt",
 }
 
 # Filler pool for gaps between episodes. BRK-REEL once the reels are
@@ -1173,6 +1176,29 @@ def insert_block_item(conn, block_id, index, collection_type, collection_id, med
     )
 
 
+def opener_pool_has_items(conn, smart_name):
+    query = SMART_COLLECTIONS.get(smart_name, "")
+    if not query.startswith("type:other_video AND tag:"):
+        return False
+    tag = query.rsplit("tag:", 1)[1]
+    row = conn.execute(
+        'SELECT 1 FROM "Tag" WHERE "Name" = ? AND "OtherVideoMetadataId" IS NOT NULL LIMIT 1',
+        (tag,),
+    ).fetchone()
+    return row is not None
+
+
+def insert_smart_block_item(conn, block_id, index, smart_id, playback_order):
+    conn.execute(
+        '''INSERT INTO "BlockItem" ("Index", "BlockId", "CollectionType", "CollectionId",
+                                   "MediaItemId", "MultiCollectionId", "SmartCollectionId",
+                                   "PlaybackOrder", "IncludeInProgramGuide", "DisableWatermarks",
+                                   "SearchQuery", "SearchTitle")
+           VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, 1, 0, NULL, NULL)''',
+        (index, block_id, COLLECTION_TYPE_SMART_COLLECTION, smart_id, playback_order),
+    )
+
+
 # --- phase: libraries -------------------------------------------------------
 
 
@@ -1465,6 +1491,9 @@ def tag_bumpers(conn):
         ("%breaks/toonami-reels/%", "toonreel"),
         ("%breaks/adultswim-reels/%", "asreel"),
         ("%breaks/tt-reels/%", "ttreel"),
+        ("%breaks/openers/as/%", "opener-as"),
+        ("%breaks/openers/toonami/%", "opener-toon"),
+        ("%breaks/openers/tt/%", "opener-tt"),
     )
     for pattern, tag in folders:
         rows = conn.execute(
@@ -1566,6 +1595,35 @@ def write_schedule(conn, catalogue):
             "items": rotation_items[source],
         }
 
+    # Opener pools as normal collections: the smart-collection BlockItem path
+    # is unverified on this build, and dedicated blocks already use collections.
+    opener_collections = {}
+    for pool, tag in (
+        ("OPEN-AS", "opener-as"),
+        ("OPEN-TOON", "opener-toon"),
+        ("OPEN-TT", "opener-tt"),
+    ):
+        opener_ids = [
+            row[0]
+            for row in conn.execute(
+                '''SELECT DISTINCT ov."Id" FROM "OtherVideo" ov
+                   JOIN "OtherVideoMetadata" m ON m."OtherVideoId" = ov."Id"
+                   JOIN "Tag" t ON t."OtherVideoMetadataId" = m."Id"
+                   WHERE t."Name" = ?''',
+                (tag,),
+            )
+        ]
+        collection_id = upsert_collection(conn, f"C-{pool}")
+        conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
+        for media_id in opener_ids:
+            conn.execute(
+                '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
+                                                           "CustomIndex")
+                   VALUES (?, ?, NULL)''',
+                (collection_id, media_id),
+            )
+        opener_collections[pool] = (collection_id, len(opener_ids))
+
     # Blocks + items (the block drops the collection's R- prefix).
     block_group_id = upsert_named_group(conn, "BlockGroup", GROUP_NAME)
     block_ids = {}
@@ -1607,21 +1665,35 @@ def write_schedule(conn, catalogue):
                VALUES (?, ?, NULL)''',
             (serial_id, row["show_id"]),
         )
-        # A dedicated block with two items replayed the same episode (S07E47
-        # twice with TTG), so it keeps one item per slot. Short shows belong in
-        # a one-member rotation, which advances items, when they need two.
-        item_count = 1
-        for index in range(1, item_count + 1):
+        # A dedicated block with two show items replayed the same episode
+        # (S07E47 twice with TTG), so the show contributes one item. An opener
+        # card may precede it: fixed slots play bumper -> show, which is the
+        # faithful order.
+        opener_pool = None
+        if name.startswith("AS-"):
+            opener_pool = "OPEN-AS"
+        elif name in ("TOON-SAT", "TOON-SUN"):
+            opener_pool = "OPEN-TOON"
+        elif name == "TT":
+            opener_pool = "OPEN-TT"
+        index = 1
+        opener = opener_collections.get(opener_pool or "")
+        if opener and opener[1] > 0:
             insert_block_item(
-                conn,
-                block_id,
-                index,
-                COLLECTION_TYPE_COLLECTION,
-                serial_id,
-                None,
-                PLAYBACK_ORDER_SEASON_EPISODE,
+                conn, block_id, index, COLLECTION_TYPE_COLLECTION, opener[0], None,
+                PLAYBACK_ORDER_SHUFFLE,
             )
-        dedicated[name] = dict(row, block_id=block_id, items=item_count)
+            index += 1
+        insert_block_item(
+            conn,
+            block_id,
+            index,
+            COLLECTION_TYPE_COLLECTION,
+            serial_id,
+            None,
+            PLAYBACK_ORDER_SEASON_EPISODE,
+        )
+        dedicated[name] = dict(row, block_id=block_id, items=index)
 
     # Templates + items (omitted blocks drop their grid rows).
     template_group_id = upsert_named_group(conn, "TemplateGroup", GROUP_NAME)

@@ -1,10 +1,11 @@
 import json, os, subprocess, sys
 
 ROOT = "/media/Videos/Other Videos/cartoon-channel/breaks"
-BASE = os.path.join(ROOT, "as-bumps")
+BASE = "/media/.cartoon-src/as-bumps"
 OUT = os.path.join(ROOT, "as-next-reels")
 NEXT = os.path.join(ROOT, "as-next")
-SKIP = ("new", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "tonight", "premiere", "pm", "am")
+SKIP = ("new", "next_week", "sunday", "monday", "tuesday", "wednesday", "thursday",
+        "friday", "saturday", "tonight", "premiere", "pm", "am")
 SLUGS = {
     "shin": ["shin_chan"], "aqua": ["athf", "aqua_teen"], "rick": ["rick_and"],
     "sp": ["south_park"], "smile": ["smiling"], "bebop": ["bebop"],
@@ -12,6 +13,15 @@ SLUGS = {
     "sealab": ["sealab"], "spaceghost": ["space_ghost"],
     "fma": ["fullmetal"], "metal": ["metalocalypse"],
     "trigun": ["trigun"], "champloo": ["champloo"],
+}
+CARD = {
+    "shin": "shin-chan.mp4", "aqua": "aqua-teen-hunger-force.mp4",
+    "rick": "rick-and-morty.mp4", "sp": "south-park.mp4",
+    "smile": "smiling-friends.mp4", "bebop": "cowboy-bebop.mp4",
+    "futurama": "futurama.mp4", "koth": "king-of-the-hill.mp4",
+    "sealab": "sealab-2021.mp4", "spaceghost": "space-ghost-coast-to-coast.mp4",
+    "fma": "fullmetal-alchemist.mp4", "metal": "metalocalypse.mp4",
+    "trigun": "trigun.mp4", "champloo": "samurai-champloo.mp4",
 }
 
 def probe(path):
@@ -60,7 +70,7 @@ for slug, keys in SLUGS.items():
     # Head placement: the deco trims the reel's tail to fit the gap, so a card
     # at the end can be cut. The "Next" card opens the gap instead, which is
     # how the break announced the coming show.
-    card = sorted(tails)[0] if tails else os.path.join(NEXT, f"{slug}.mp4")
+    card = sorted(tails)[0] if tails else os.path.join(NEXT, CARD[slug])
     card_list = f"/tmp/asr/cards-{slug}.json"
     json.dump([card], open(card_list, "w"))
     command = [
@@ -71,7 +81,7 @@ for slug, keys in SLUGS.items():
         "--min-bumper-height", "360",
         "--out", OUT,
         "--used-file", f"/tmp/asr/used-{slug}.json",
-        "--filler-dir", os.path.join(ROOT, "offair"),
+        "--filler-dir", "/media/Videos/Other Videos/cartoon-channel/offair",
         "--allow-file", "/var/lib/cartoon-channel/mv-allowlist.json",
     ]
     print(slug, "card", os.path.basename(card), flush=True)

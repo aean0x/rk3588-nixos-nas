@@ -38,7 +38,7 @@ ITEMS = [
     "cn-city-bumpers-the-life-and-times-of-juniper-lee-2004-07",
 ]
 
-ROOT = "/media/Videos/Other Videos/cartoon-channel/breaks"
+ROOT = "/media/.cartoon-src"
 SEASONAL = ("easter", "halloween", "christmas", "summer")
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
