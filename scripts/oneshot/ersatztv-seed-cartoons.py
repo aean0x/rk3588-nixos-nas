@@ -1491,9 +1491,7 @@ def tag_bumpers(conn):
         ("%breaks/toonami-reels/%", "toonreel"),
         ("%breaks/adultswim-reels/%", "asreel"),
         ("%breaks/tt-reels/%", "ttreel"),
-        ("%breaks/openers/as/%", "opener-as"),
-        ("%breaks/openers/toonami/%", "opener-toon"),
-        ("%breaks/openers/tt/%", "opener-tt"),
+
     )
     for pattern, tag in folders:
         rows = conn.execute(
@@ -1511,6 +1509,28 @@ def tag_bumpers(conn):
                     'INSERT INTO "Tag" ("Name", "OtherVideoMetadataId") VALUES (?, ?)',
                     (tag, row["Id"]),
                 )
+    # Opener cards live one folder per show key: openers/<key>/card.mp4.
+    rows = conn.execute(
+        'SELECT "Id", "OriginalTitle" FROM "OtherVideoMetadata" '
+        'WHERE "OriginalTitle" LIKE ?',
+        ('%breaks/openers/%',),
+    ).fetchall()
+    for row in rows:
+        parts = row["OriginalTitle"].split("/breaks/openers/", 1)
+        if len(parts) != 2 or "/" not in parts[1]:
+            continue
+        key = parts[1].split("/", 1)[0].lower()
+        tag = f"opener-{key}"
+        exists = conn.execute(
+            'SELECT 1 FROM "Tag" WHERE "Name" = ? AND "OtherVideoMetadataId" = ?',
+            (tag, row["Id"]),
+        ).fetchone()
+        if exists is None:
+            conn.execute(
+                'INSERT INTO "Tag" ("Name", "OtherVideoMetadataId") VALUES (?, ?)',
+                (tag, row["Id"]),
+            )
+
     # "Up next" reels carry their show key in the file name: asn-<key>-NN.mp4
     rows = conn.execute(
         'SELECT "Id", "OriginalTitle" FROM "OtherVideoMetadata" '
@@ -1597,13 +1617,8 @@ def write_schedule(conn, catalogue):
 
     # Opener pools as normal collections: the smart-collection BlockItem path
     # is unverified on this build, and dedicated blocks already use collections.
-    opener_collections = {}
-    for pool, tag in (
-        ("OPEN-AS", "opener-as"),
-        ("OPEN-TOON", "opener-toon"),
-        ("OPEN-TT", "opener-tt"),
-    ):
-        opener_ids = [
+    def collect_opener(tag):
+        return [
             row[0]
             for row in conn.execute(
                 '''SELECT DISTINCT ov."Id" FROM "OtherVideo" ov
@@ -1613,16 +1628,25 @@ def write_schedule(conn, catalogue):
                 (tag,),
             )
         ]
-        collection_id = upsert_collection(conn, f"C-{pool}")
+
+    def opener_collection(name, media_ids):
+        collection_id = upsert_collection(conn, f"C-{name}")
         conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
-        for media_id in opener_ids:
+        for media_id in media_ids:
             conn.execute(
                 '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
                                                            "CustomIndex")
                    VALUES (?, ?, NULL)''',
                 (collection_id, media_id),
             )
-        opener_collections[pool] = (collection_id, len(opener_ids))
+        return collection_id, len(media_ids)
+
+    generic_ids = collect_opener("opener-as")
+    opener_collections = {}
+    for block in DEDICATED_BLOCKS:
+        key = "toon" if block.startswith("TOON-") else block.replace("AS-", "").lower()
+        ids = collect_opener(f"opener-{key}") or generic_ids
+        opener_collections[block] = opener_collection(f"OPEN-{block}", ids)
 
     # Blocks + items (the block drops the collection's R- prefix).
     block_group_id = upsert_named_group(conn, "BlockGroup", GROUP_NAME)
@@ -1669,13 +1693,7 @@ def write_schedule(conn, catalogue):
         # (S07E47 twice with TTG), so the show contributes one item. An opener
         # card may precede it: fixed slots play bumper -> show, which is the
         # faithful order.
-        opener_pool = None
-        if name.startswith("AS-"):
-            opener_pool = "OPEN-AS"
-        elif name in ("TOON-SAT", "TOON-SUN"):
-            opener_pool = "OPEN-TOON"
-        elif name == "TT":
-            opener_pool = "OPEN-TT"
+        opener_pool = name
         index = 1
         opener = opener_collections.get(opener_pool or "")
         if opener and opener[1] > 0:
