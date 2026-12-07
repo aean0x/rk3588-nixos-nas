@@ -583,11 +583,10 @@ def _night_windows(name):
     rows = []
     for index, time in enumerate(times):
         start = time
-        hour, minute = map(int, time.split(":"))
-        minute += 30
-        if minute == 60:
-            hour, minute = hour + 1, 0
-        end = f"{hour:02d}:{minute:02d}:59"
+        hour, minute = (int(part) for part in time.split(":")[:2])
+        end_minutes = hour * 60 + minute + 29
+        end_hour, end_minute = divmod(end_minutes, 60)
+        end = f"{end_hour:02d}:{end_minute:02d}:59"
         successor = blocks[index + 1] if index + 1 < len(blocks) else None
         rows.append((start, end, successor))
     return rows
@@ -1474,8 +1473,9 @@ def tag_bumpers(conn):
                 )
     # "Up next" reels carry their show key in the file name: asn-<key>-NN.mp4
     rows = conn.execute(
-        '''SELECT m."Id", m."OriginalTitle" FROM "OtherVideoMetadata" m
-           WHERE m."OriginalTitle" LIKE '%breaks/as-next-reels/%'''
+        'SELECT "Id", "OriginalTitle" FROM "OtherVideoMetadata" '
+        'WHERE "OriginalTitle" LIKE ?',
+        ('%breaks/as-next-reels/%',),
     ).fetchall()
     for row in rows:
         name = os.path.basename(row["OriginalTitle"])
