@@ -588,7 +588,7 @@ def _night_windows(name):
         end_hour, end_minute = divmod(end_minutes, 60)
         end = f"{end_hour:02d}:{end_minute:02d}:59"
         successor = blocks[index + 1] if index + 1 < len(blocks) else None
-        rows.append((start, end, successor))
+        rows.append((start, end, blocks[index], successor))
     return rows
 
 
@@ -630,34 +630,45 @@ TEMPLATE_GRID = {
 
 # Deco windows. Weekend Adult Swim slots name the next show in their filler
 # ("up next" ordering); the last slot closes the night with the generic pool.
-DECO_WINDOWS = {
+DECO_WINDOWS_BASE = {
     "DT-STANDARD": [
         ("00:00:00", "17:59:59", "DECO-CN"),
         ("18:00:00", "18:29:59", "DECO-TT"),
         ("18:30:00", "19:59:59", "DECO-CN"),
         ("20:00:00", "23:59:59", "DECO-AS"),
     ],
-    "DT-FRIDAY": [
-        ("00:00:00", "19:59:59", "DECO-CN"),
-    ] + [
-        (slot, end, AS_NEXT_DECO[next_block] if next_block else "DECO-AS")
-        for slot, end, next_block in _night_windows("AS-FRIDAY")
-    ],
+    "DT-FRIDAY": [("00:00:00", "19:59:59", "DECO-CN")],
     "DT-SATURDAY": [
         ("00:00:00", "17:59:59", "DECO-CN"),
         ("18:00:00", "19:59:59", "DECO-TOONAMI"),
-    ] + [
-        (slot, end, AS_NEXT_DECO[next_block] if next_block else "DECO-AS")
-        for slot, end, next_block in _night_windows("AS-SATURDAY")
     ],
     "DT-SUNDAY": [
         ("00:00:00", "17:59:59", "DECO-CN"),
         ("18:00:00", "19:59:59", "DECO-TOONAMI"),
-    ] + [
-        (slot, end, AS_NEXT_DECO[next_block] if next_block else "DECO-AS")
-        for slot, end, next_block in _night_windows("AS-SUNDAY")
     ],
 }
+
+
+def build_deco_windows(present):
+    """Windows keyed to the blocks that actually air.
+
+    An "up next" card only makes sense when both the slot's show and its
+    successor are on air; an unfetched show falls back to the AS rotation, so
+    its predecessor must fall back to the generic AS pool too.
+    """
+    windows = {name: list(items) for name, items in DECO_WINDOWS_BASE.items()}
+    for template, night in (
+        ("DT-FRIDAY", "AS-FRIDAY"),
+        ("DT-SATURDAY", "AS-SATURDAY"),
+        ("DT-SUNDAY", "AS-SUNDAY"),
+    ):
+        for start, end, block, successor in _night_windows(night):
+            if block in present and successor in present:
+                windows[template].append((start, end, AS_NEXT_DECO[successor]))
+            else:
+                windows[template].append((start, end, "DECO-AS"))
+    return windows
+
 
 # Deco -> (default filler mode, filler collection type, filler smart collection,
 # trim to fit, dead air mode, dead air collection type, dead air smart collection).
@@ -1654,7 +1665,7 @@ def write_schedule(conn, catalogue):
     deco_template_group_id = upsert_named_group(conn, "DecoTemplateGroup", GROUP_NAME)
     deco_template_ids = {}
     deco_template_plan = {}
-    for name, windows in DECO_WINDOWS.items():
+    for name, windows in build_deco_windows(set(dedicated)).items():
         deco_template_id = upsert_deco_template(
             conn, deco_template_group_id, name, now
         )
@@ -1841,7 +1852,7 @@ def print_summary(db_path, catalogue_path, summary):
         print(f"    {name:<13} id {summary['decos'][name]}  filler {filler}  dead air {dead}")
 
     print("==> Deco templates")
-    for name in DECO_WINDOWS:
+    for name in summary["deco_templates"]:
         print(f"    {name:<12} {summary['deco_templates'][name]['windows']} window(s)")
 
     channel = summary["channel"]
