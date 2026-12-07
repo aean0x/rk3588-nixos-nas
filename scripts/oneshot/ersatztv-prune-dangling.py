@@ -115,19 +115,43 @@ def main(argv=None):
     # Removing the versions is not enough for a leaf library item: the filler
     # collection still enumerates the OtherVideo/Movie/MusicVideo row, and the
     # scheduler crashes with "Sequence contains no elements" when it asks a
-    # version-less item for its duration.
-    for table, column in (
-        ("OtherVideo", "OtherVideoId"),
-        ("Movie", "MovieId"),
-        ("MusicVideo", "MusicVideoId"),
+    # version-less item for its duration. Delete the leaf row, its metadata,
+    # its tag rows, and the MediaItem itself.
+    for table, column, meta_table, meta_fk, tag_column in (
+        ("OtherVideo", "OtherVideoId", "OtherVideoMetadata", "OtherVideoId",
+         "OtherVideoMetadataId"),
+        ("Movie", "MovieId", "MovieMetadata", "MovieId", "MovieMetadataId"),
+        ("MusicVideo", "MusicVideoId", "MusicVideoMetadata", "MusicVideoId",
+         "MusicVideoMetadataId"),
     ):
-        with conn:
-            conn.execute(
-                f'''DELETE FROM "MediaItem" WHERE "Id" IN (
-                      SELECT "Id" FROM "{table}" WHERE "Id" NOT IN (
-                        SELECT "{column}" FROM "MediaVersion"
-                         WHERE "{column}" IS NOT NULL))'''
+        orphans = [
+            row[0]
+            for row in conn.execute(
+                f'SELECT "Id" FROM "{table}" WHERE "Id" NOT IN ('
+                f'SELECT "{column}" FROM "MediaVersion" WHERE "{column}" IS NOT NULL)'
             )
+        ]
+        if not orphans:
+            continue
+        marked = ",".join("?" for _ in orphans)
+        meta_ids = [
+            row[0]
+            for row in conn.execute(
+                f'SELECT "Id" FROM "{meta_table}" WHERE "{meta_fk}" IN ({marked})',
+                orphans,
+            )
+        ]
+        with conn:
+            if meta_ids:
+                tags = ",".join("?" for _ in meta_ids)
+                conn.execute(
+                    f'DELETE FROM "Tag" WHERE "{tag_column}" IN ({tags})', meta_ids
+                )
+                conn.execute(
+                    f'DELETE FROM "{meta_table}" WHERE "Id" IN ({tags})', meta_ids
+                )
+            conn.execute(f'DELETE FROM "{table}" WHERE "Id" IN ({marked})', orphans)
+            conn.execute(f'DELETE FROM "MediaItem" WHERE "Id" IN ({marked})', orphans)
 
     problems = conn.execute("PRAGMA foreign_key_check").fetchall()
     print(
