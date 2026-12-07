@@ -154,6 +154,8 @@ def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LU
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bumpers", default=DEFAULT_BUMPERS)
+    parser.add_argument("--bumper-list", default=None,
+                        help="JSON list of approved bumper paths; overrides --bumpers")
     parser.add_argument("--music", default=DEFAULT_MUSIC)
     parser.add_argument("--filler", default=DEFAULT_FILLER)
     parser.add_argument("--filler-dir", default=None,
@@ -175,7 +177,11 @@ def main(argv=None):
                         help="skip videos taller than this (default 1080)")
     args = parser.parse_args(argv)
 
-    bumpers = clean_bumpers(collect(args.bumpers, {".mp4", ".mkv", ".webm"}))
+    if args.bumper_list:
+        approved = json.load(open(args.bumper_list, encoding="utf-8"))
+        bumpers = clean_bumpers([path for path in approved if os.path.exists(path)])
+    else:
+        bumpers = clean_bumpers(collect(args.bumpers, {".mp4", ".mkv", ".webm"}))
     videos = [
         path for path in collect(args.music, {".mp4", ".mkv", ".webm"})
         if (probe(path) or {}).get("duration", 0) >= 150
