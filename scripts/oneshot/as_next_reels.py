@@ -57,18 +57,22 @@ for slug, keys in SLUGS.items():
             path = os.path.join(BASE, folder, name)
             if usable(path) and not any(word in name.lower() for word in SKIP):
                 tails.append(path)
-    tail = sorted(tails)[0] if tails else os.path.join(NEXT, f"{slug}.mp4")
+    # Head placement: the deco trims the reel's tail to fit the gap, so a card
+    # at the end can be cut. The "Next" card opens the gap instead, which is
+    # how the break announced the coming show.
+    card = sorted(tails)[0] if tails else os.path.join(NEXT, f"{slug}.mp4")
+    card_list = f"/tmp/asr/cards-{slug}.json"
+    json.dump([card], open(card_list, "w"))
     command = [
         "nice", "-n", "19", "/run/current-system/sw/bin/python3",
         "/var/lib/cartoon-channel/cn_breakreels.py",
         "--count", "2", "--prefix", f"asn-{slug}",
-        "--bumper-list", "/var/lib/cartoon-channel/as-heads.json" if heads else "/var/lib/cartoon-channel/bumpers-adultswim.json",
+        "--bumper-list", card_list,
         "--min-bumper-height", "360",
-        "--tail-bumper", tail,
         "--out", OUT,
         "--used-file", f"/tmp/asr/used-{slug}.json",
         "--filler-dir", os.path.join(ROOT, "offair"),
         "--allow-file", "/var/lib/cartoon-channel/mv-allowlist.json",
     ]
-    print(slug, "tail", os.path.basename(tail), flush=True)
+    print(slug, "card", os.path.basename(card), flush=True)
     subprocess.run(command, check=False)
