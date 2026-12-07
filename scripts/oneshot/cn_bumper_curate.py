@@ -31,7 +31,15 @@ def info(path):
     return {"h": int(video.get("height") or 0), "dur": duration,
             "mbps": (size * 8 / duration / 1e6) if duration else 0}
 
-for group in ("cn", "toonami", "adultswim"):
+GROUPS = {
+    "cn": 720,
+    "toonami": 720,
+    "adultswim": 360,
+    "cn-city": 360,
+    "cn-city-seasonal": 360,
+}
+
+for group in GROUPS:
     base = os.path.join(ROOT, group)
     kept = []
     cards = []
@@ -41,11 +49,11 @@ for group in ("cn", "toonami", "adultswim"):
             if os.path.splitext(name)[1].lower() not in (".mp4", ".mkv", ".webm"):
                 continue
             meta = info(path)
-            if not meta or meta["h"] < 720 or not 4 <= meta["dur"] <= 20:
+            if not meta or meta["h"] < GROUPS[group] or not 4 <= meta["dur"] <= 20:
                 continue
             if "-card-" in name or name.startswith("adultswim-"):
                 cards.append(path)
-            elif meta["mbps"] >= 2.0:
+            elif group.startswith("cn-city") or meta["mbps"] >= 2.0:
                 kept.append(path)
     approved = sorted(cards) + sorted(kept)
     out = f"/var/lib/cartoon-channel/bumpers-{group}.json"

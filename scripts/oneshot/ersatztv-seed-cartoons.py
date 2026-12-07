@@ -442,6 +442,15 @@ SMART_COLLECTIONS = {
     "BRK-AS": "type:other_video AND tag:adultswim",
     "BRK-TOON-REEL": "type:other_video AND tag:toonreel",
     "BRK-AS-REEL": "type:other_video AND tag:asreel",
+    **{
+        f"BRK-ASN-{block[3:].lower()}": f"type:other_video AND tag:asnext-{block[3:].lower()}"
+        for block in (
+            "AS-SHIN", "AS-AQUA", "AS-RICK", "AS-SP", "AS-SMILE",
+            "AS-BEBOP", "AS-FUTURAMA", "AS-KOTH", "AS-SEALAB",
+            "AS-SPACEGHOST", "AS-FMA", "AS-METAL", "AS-TRIGUN", "AS-CHAMPLOO",
+        )
+    },
+    "BRK-TT-REEL": "type:other_video AND tag:ttreel",
 }
 
 # Filler pool for gaps between episodes. BRK-REEL once the reels are
@@ -496,6 +505,15 @@ AS_SLOT_SHOWS = {
     "AS-METAL": "Metalocalypse",
     "AS-TRIGUN": "Trigun",
     "AS-CHAMPLOO": "Samurai Champloo",
+}
+
+AS_NEXT_DECO = {
+    block: f"DECO-ASN-{block.replace('AS-', '').lower()}"
+    for block in [
+        "AS-SHIN", "AS-AQUA", "AS-RICK", "AS-SP", "AS-SMILE",
+        "AS-BEBOP", "AS-FUTURAMA", "AS-KOTH", "AS-SEALAB", "AS-SPACEGHOST",
+        "AS-FMA", "AS-METAL", "AS-TRIGUN", "AS-CHAMPLOO",
+    ]
 }
 
 AS_NIGHTS = {
@@ -558,6 +576,23 @@ SAT_CC_HV = block_rows([(t, "CC-HV") for t in half_hour_rows((16, 0), (17, 0))])
 TOONAMI_PRIME = block_rows([(t, "TOONAMI") for t in half_hour_rows((18, 30), (19, 30))])
 
 
+def _night_windows(name):
+    """(start, end, successor block) for each AS slot on that night."""
+    times = half_hour_rows((20, 0), (23, 30))
+    blocks = AS_NIGHTS[name]
+    rows = []
+    for index, time in enumerate(times):
+        start = time
+        hour, minute = map(int, time.split(":"))
+        minute += 30
+        if minute == 60:
+            hour, minute = hour + 1, 0
+        end = f"{hour:02d}:{minute:02d}:59"
+        successor = blocks[index + 1] if index + 1 < len(blocks) else None
+        rows.append((start, end, successor))
+    return rows
+
+
 def as_night_rows(name):
     """20:00-23:30 on that night, one block per slot."""
     times = half_hour_rows((20, 0), (23, 30))
@@ -594,26 +629,34 @@ TEMPLATE_GRID = {
     + as_night_rows("AS-SUNDAY"),
 }
 
-# Deco windows. The Toonami bumper pool runs on Saturday and Sunday prime
-# time; Adult Swim bumpers run 20:00-midnight every night.
+# Deco windows. Weekend Adult Swim slots name the next show in their filler
+# ("up next" ordering); the last slot closes the night with the generic pool.
 DECO_WINDOWS = {
     "DT-STANDARD": [
-        ("00:00:00", "19:59:59", "DECO-CN"),
+        ("00:00:00", "17:59:59", "DECO-CN"),
+        ("18:00:00", "18:29:59", "DECO-TT"),
+        ("18:30:00", "19:59:59", "DECO-CN"),
         ("20:00:00", "23:59:59", "DECO-AS"),
     ],
     "DT-FRIDAY": [
         ("00:00:00", "19:59:59", "DECO-CN"),
-        ("20:00:00", "23:59:59", "DECO-AS"),
+    ] + [
+        (slot, end, AS_NEXT_DECO[next_block] if next_block else "DECO-AS")
+        for slot, end, next_block in _night_windows("AS-FRIDAY")
     ],
     "DT-SATURDAY": [
         ("00:00:00", "17:59:59", "DECO-CN"),
         ("18:00:00", "19:59:59", "DECO-TOONAMI"),
-        ("20:00:00", "23:59:59", "DECO-AS"),
+    ] + [
+        (slot, end, AS_NEXT_DECO[next_block] if next_block else "DECO-AS")
+        for slot, end, next_block in _night_windows("AS-SATURDAY")
     ],
     "DT-SUNDAY": [
         ("00:00:00", "17:59:59", "DECO-CN"),
         ("18:00:00", "19:59:59", "DECO-TOONAMI"),
-        ("20:00:00", "23:59:59", "DECO-AS"),
+    ] + [
+        (slot, end, AS_NEXT_DECO[next_block] if next_block else "DECO-AS")
+        for slot, end, next_block in _night_windows("AS-SUNDAY")
     ],
 }
 
@@ -626,6 +669,22 @@ DECO_SPECS = {
                      DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
     "DECO-AS": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-AS-REEL", 1,
                 DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
+    # Show-themed bumps only work for a fixed slot: the deco is chosen by the
+    # clock, so a rotation show cannot carry its own pool.
+    "DECO-TT": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TT-REEL", 1,
+                DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
+    **{
+        f"DECO-ASN-{block[3:].lower()}": (
+            DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION,
+            f"BRK-ASN-{block[3:].lower()}", 1,
+            DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None,
+        )
+        for block in (
+            "AS-SHIN", "AS-AQUA", "AS-RICK", "AS-SP", "AS-SMILE",
+            "AS-BEBOP", "AS-FUTURAMA", "AS-KOTH", "AS-SEALAB",
+            "AS-SPACEGHOST", "AS-FMA", "AS-METAL", "AS-TRIGUN", "AS-CHAMPLOO",
+        )
+    },
 }
 
 # PlayoutTemplate rows: (Index, DaysOfWeek, Template, DecoTemplate).
@@ -1395,6 +1454,7 @@ def tag_bumpers(conn):
         ("%breaks/adultswim/%", "adultswim"),
         ("%breaks/toonami-reels/%", "toonreel"),
         ("%breaks/adultswim-reels/%", "asreel"),
+        ("%breaks/tt-reels/%", "ttreel"),
     )
     for pattern, tag in folders:
         rows = conn.execute(
@@ -1412,6 +1472,26 @@ def tag_bumpers(conn):
                     'INSERT INTO "Tag" ("Name", "OtherVideoMetadataId") VALUES (?, ?)',
                     (tag, row["Id"]),
                 )
+    # "Up next" reels carry their show key in the file name: asn-<key>-NN.mp4
+    rows = conn.execute(
+        '''SELECT m."Id", m."OriginalTitle" FROM "OtherVideoMetadata" m
+           WHERE m."OriginalTitle" LIKE '%breaks/as-next-reels/%'''
+    ).fetchall()
+    for row in rows:
+        name = os.path.basename(row["OriginalTitle"])
+        match = re.match(r"asn-([a-z0-9-]+?)-\d+\.mp4$", name)
+        if not match:
+            continue
+        tag = "asnext-" + match.group(1)
+        exists = conn.execute(
+            'SELECT 1 FROM "Tag" WHERE "Name" = ? AND "OtherVideoMetadataId" = ?',
+            (tag, row["Id"]),
+        ).fetchone()
+        if exists is None:
+            conn.execute(
+                'INSERT INTO "Tag" ("Name", "OtherVideoMetadataId") VALUES (?, ?)',
+                (tag, row["Id"]),
+            )
 
 
 def fallback_filler(spec, conn, smart_ids):

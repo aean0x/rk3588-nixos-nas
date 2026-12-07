@@ -76,7 +76,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default="/media/Videos/Other Videos/cartoon-channel/breaks")
     parser.add_argument("--group", action="append", choices=sorted(CARDS), default=[])
+    parser.add_argument("--text", default=None,
+                        help="render one card with this text (use \n for a second line)")
+    parser.add_argument("--out", default=None, help="output path for --text")
     args = parser.parse_args(argv)
+    if args.text:
+        if not args.out:
+            parser.error("--text needs --out")
+        os.makedirs(os.path.dirname(args.out), exist_ok=True)
+        render(args.text.replace("\\n", "\n"), args.out)
+        return 0
     groups = args.group or sorted(CARDS)
     for group in groups:
         target = os.path.join(args.root, group)

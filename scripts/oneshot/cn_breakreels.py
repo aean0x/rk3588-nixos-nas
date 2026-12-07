@@ -118,7 +118,7 @@ def encode_part(path, target, seconds, lufs=DEFAULT_LUFS, loop=False, fade=None)
 
 
 def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LUFS,
-               bed_lufs=None):
+               bed_lufs=None, tail=None):
     if bed_lufs is None:
         # The bed is background music under a slate: keep it well below the
         # programming so it reads as a quiet room, not a music bed.
@@ -137,6 +137,12 @@ def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LU
         bed = os.path.join(tmp, "bed.mp4")
         encode_part(filler, bed, filler_seconds, bed_lufs, loop=True, fade=True)
         parts.append(bed)
+        if tail:
+            # The faithful order: break opener, content, bed, return card
+            # ("Up next: <show>") right before the next programme.
+            ending = os.path.join(tmp, "tail.mp4")
+            encode_part(tail, ending, 8, lufs)
+            parts.append(ending)
         listing = os.path.join(tmp, "list.txt")
         with open(listing, "w", encoding="utf-8") as handle:
             for part in parts:
@@ -156,6 +162,10 @@ def main(argv=None):
     parser.add_argument("--bumpers", default=DEFAULT_BUMPERS)
     parser.add_argument("--bumper-list", default=None,
                         help="JSON list of approved bumper paths; overrides --bumpers")
+    parser.add_argument("--min-bumper-height", type=int, default=720,
+                        help="source height floor for bumpers (SD City bumps pass 360)")
+    parser.add_argument("--tail-bumper", default=None,
+                        help="bumper appended after the bed, e.g. an Up next card")
     parser.add_argument("--music", default=DEFAULT_MUSIC)
     parser.add_argument("--filler", default=DEFAULT_FILLER)
     parser.add_argument("--filler-dir", default=None,
@@ -179,9 +189,15 @@ def main(argv=None):
 
     if args.bumper_list:
         approved = json.load(open(args.bumper_list, encoding="utf-8"))
-        bumpers = clean_bumpers([path for path in approved if os.path.exists(path)])
+        bumpers = clean_bumpers(
+            [path for path in approved if os.path.exists(path)],
+            min_height=args.min_bumper_height,
+        )
     else:
-        bumpers = clean_bumpers(collect(args.bumpers, {".mp4", ".mkv", ".webm"}))
+        bumpers = clean_bumpers(
+            collect(args.bumpers, {".mp4", ".mkv", ".webm"}),
+            min_height=args.min_bumper_height,
+        )
     videos = [
         path for path in collect(args.music, {".mp4", ".mkv", ".webm"})
         if (probe(path) or {}).get("duration", 0) >= 150
@@ -221,7 +237,7 @@ def main(argv=None):
         try:
             filler = random.choice(fillers)
             build_reel(bumpers, chosen[0], filler, target, args.filler_seconds,
-                       args.lufs, args.bed_lufs)
+                       args.lufs, args.bed_lufs, args.tail_bumper)
         except RuntimeError as exc:
             print(f"  failed: {exc}")
             continue
