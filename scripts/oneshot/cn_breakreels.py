@@ -129,9 +129,10 @@ def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LU
     with tempfile.TemporaryDirectory(prefix="reel-") as tmp:
         parts = []
         first = os.path.join(tmp, "open.mp4")
-        # Use the bumper's real length; the old fixed 12 s cut long AS cards.
+        # Use the bumper's real length; a fixed 12 s cut long AS cards. The
+        # deco's trim-to-fit absorbs any extra seconds.
         bumper_info = probe(opener) or {}
-        encode_part(opener, first, min(bumper_info.get("duration") or 12, 20), lufs)
+        encode_part(opener, first, min(bumper_info.get("duration") or 12, 30), lufs)
         parts.append(first)
         music = os.path.join(tmp, "music.mp4")
         encode_part(video, music, probe(video)["duration"], lufs)
@@ -143,7 +144,8 @@ def build_reel(bumpers, video, filler, out_path, filler_seconds, lufs=DEFAULT_LU
             # The faithful order: break opener, content, bed, return card
             # ("Up next: <show>") right before the next programme.
             ending = os.path.join(tmp, "tail.mp4")
-            encode_part(tail, ending, 8, lufs)
+            tail_info = probe(tail) or {}
+            encode_part(tail, ending, min(tail_info.get("duration") or 8, 30), lufs)
             parts.append(ending)
         listing = os.path.join(tmp, "list.txt")
         with open(listing, "w", encoding="utf-8") as handle:
