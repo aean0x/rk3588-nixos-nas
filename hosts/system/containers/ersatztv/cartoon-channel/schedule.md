@@ -88,29 +88,25 @@ Gaps between episodes are break reels, never a stack of bumpers. A reel is
 
 ### Weekend Adult Swim lineups
 
-Weekend nights are curated, not shuffled: eight distinct shows, one per slot,
-and every show is a **shared** block (`AS-1`..`AS-8`) so its episode
-enumerator advances once per airing instead of once per night. Each night
-starts at a different slot and wraps:
+Five shows air every night (Shin Chan, Aqua Teen Hunger Force, Rick and Morty,
+South Park, Smiling Friends), then three night-specific slots. Each block is
+shared across nights, so a nightly show advances one episode per night; a
+night-specific show airs once a week.
 
-| Slot | Block | Show |
-|---|---|---|
-| 1 | `AS-1` | Samurai Champloo |
-| 2 | `AS-2` | Cowboy Bebop |
-| 3 | `AS-3` | Trigun |
-| 4 | `AS-4` | Outlaw Star |
-| 5 | `AS-5` | The Big O |
-| 6 | `AS-6` | Rick and Morty |
-| 7 | `AS-7` | South Park |
-| 8 | `AS-8` | Smiling Friends |
+| Slot | Friday | Saturday | Sunday |
+|---|---|---|---|
+| 20:00 | `AS-BEBOP`: Cowboy Bebop | `AS-FMA`: Fullmetal Alchemist | `AS-TRIGUN`: Trigun |
+| 20:30 | `AS-RICK`: Rick and Morty | `AS-SHIN`: Shin Chan | `AS-AQUA`: Aqua Teen |
+| 21:00 | `AS-FUTURAMA`: Futurama | `AS-SEALAB`: Sealab 2021 | `AS-METAL`: Metalocalypse |
+| 21:30 | `AS-SP`: South Park | `AS-RICK`: Rick and Morty | `AS-SHIN`: Shin Chan |
+| 22:00 | `AS-SHIN`: Shin Chan | `AS-SP`: South Park | `AS-RICK`: Rick and Morty |
+| 22:30 | `AS-KOTH`: King of the Hill | `AS-SPACEGHOST`: Space Ghost C2C | `AS-SP`: South Park |
+| 23:00 | `AS-AQUA`: Aqua Teen | `AS-AQUA`: Aqua Teen | `AS-CHAMPLOO`: Samurai Champloo |
+| 23:30 | `AS-SMILE`: Smiling Friends | `AS-SMILE`: Smiling Friends | `AS-SMILE`: Smiling Friends |
 
-| Night | 20:00 start | Order |
-|---|---|---|
-| Friday | `AS-2` | Bebop, Trigun, Outlaw Star, Big O, Rick and Morty, South Park, Smiling Friends, Champloo |
-| Saturday | `AS-3` | Trigun, Outlaw Star, Big O, Rick and Morty, South Park, Smiling Friends, Champloo, Bebop |
-| Sunday | `AS-1` | Champloo, Bebop, Trigun, Outlaw Star, Big O, Rick and Morty, South Park, Smiling Friends |
-
-The weekday window keeps the `AS` rotation (shuffled pool).
+Anime appears once a week per show (Bebop, FMA, Trigun, Champloo). The Big O
+and Outlaw Star stay in the weekday `AS` rotation only. A block whose show is
+not fetched yet falls back to the `AS` rotation, never to a kids block.
 
 ## 4. Dedicated blocks
 

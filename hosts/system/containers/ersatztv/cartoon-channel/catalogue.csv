@@ -109,7 +109,7 @@ Biker Mice from Mars,1993,Syndication,Filler,2,PG,22,R-CC,Y,N,Biker Mice from Ma
 Camp Lazlo,2005,Cartoon Network,Filler,4,G,22,R-CC,N,N,Camp Lazlo,,,
 CatDog,1998,Nickelodeon,Filler,3,G,22,R-CC,N,N,CatDog,,,
 Chowder,2007,Cartoon Network,Filler,4,G,22,R-CC,N,N,Chowder,lektor|polish|dubbing pl,,
-Class of 3000,2006,Cartoon Network,Filler,4,G,22,R-CC,Y,N,Class of 3000,,,
+Class of 3000,2006,Cartoon Network,Filler,4,G,22,BENCH,Y,N,Class of 3000,,,dropped from the rotation
 Codename: Kids Next Door,2002,Cartoon Network,Filler,3,G,22,R-CC,N,N,Codename Kids Next Door,,,
 Courage the Cowardly Dog,1999,Cartoon Network,Filler,3,PG-parent,22,R-CC,N,N,Courage the Cowardly Dog,,,some episodes scary
 Cow and Chicken,1997,Cartoon Network,Filler,2,PG,22,R-CC,N,N,Cow and Chicken,,,
@@ -153,3 +153,18 @@ The Pink Panther,1964,DePatie-Freleng theatrical,Boring,1,G,7,R-SHORTS,N,N,Pink 
 Tom and Jerry,1940,MGM theatrical; CN,Boring,1,G,7,R-SHORTS,N,N,Tom and Jerry 1940,tales|kids|2014|movie|cartoon show,,prefer CN-era edited prints (dated gags)
 Mighty Max,1993,Syndication,Filler,2,PG,22,R-90S-ACTION,Y,N,Mighty Max,,,some scary villains
 Teen Titans Go!,2013,Cartoon Network,Filler,3,PG,11,R-TTG,N,N,Teen Titans Go,movie|cinema|film|vs|the night begins,,
+Squirrel Boy,2006,Cartoon Network,Filler,2,G,11,R-CC,N,N,Squirrel Boy,movie,,
+Futurama,1999,Fox; Adult Swim,EngagingSerial,4,TV-14,22,R-AS,N,N,Futurama,movie|bender|green yonder|beast,,
+King of the Hill,1997,Fox; Adult Swim,Filler,3,TV-PG,22,R-AS,N,N,King of the Hill,movie,,
+Fullmetal Alchemist,2003,Adult Swim,EngagingSerial,4,TV-14,22,R-AS,N,Y,Fullmetal Alchemist,brotherhood|sacred star|movie|conqueror,,
+Inuyasha,2000,Adult Swim,EngagingSerial,4,TV-14,22,R-AS,N,Y,Inuyasha,final act|movie|castle|affections,,
+Ghost in the Shell: Stand Alone Complex,2002,Adult Swim,EngagingSerial,4,TV-MA,22,R-AS,N,Y,Ghost in the Shell Stand Alone Complex,2nd gig|arise|movie|1995|innocence,,
+Sealab 2021,2000,Adult Swim,Filler,4,TV-14,12,R-AS,N,N,Sealab 2021,,,
+Space Ghost Coast to Coast,1994,Adult Swim,Filler,3,TV-14,11,R-AS,N,N,Space Ghost Coast to Coast,,,
+Metalocalypse,2006,Adult Swim,Filler,4,TV-MA,11,R-AS,N,N,Metalocalypse,,,
+The Angry Beavers,1997,Nickelodeon,Filler,2,TV-Y7,11,R-CC,N,N,Angry Beavers,,,
+The Ren & Stimpy Show,1991,Nickelodeon,Filler,2,TV-Y7,11,R-CC,N,N,Ren and Stimpy,adult party cartoon,,
+"What's New, Scooby-Doo?",2002,Kids' WB,Filler,2,TV-Y7,22,R-CC,N,N,What's New Scooby Doo,mystery incorporated|be cool|guess who,,
+Lilo & Stitch: The Series,2003,Disney,Filler,2,TV-Y7,22,R-CC,N,N,Lilo and Stitch,movie|leroy|stitch!,,
+Timon & Pumbaa,1995,Disney,Filler,2,TV-Y7,22,R-CC,N,N,Timon and Pumbaa,movie,,
+Aladdin: The Series,1994,Disney,Filler,2,TV-Y7,22,R-CC,N,N,Aladdin The Series,movie|return of jafar|king of thieves,,

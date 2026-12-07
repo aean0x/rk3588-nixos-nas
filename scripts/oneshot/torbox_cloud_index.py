@@ -713,19 +713,36 @@ def main(argv=None):
                 if not ids:
                     entry["status"] = "pending"
                     continue
-                ready = wait_ready([ids[-1]])
-                if ready is None:
-                    cf.log_line(entry, f"{show}: torrent not finished yet")
-                    continue
-                ok, message = link_files(args, row, ready[ids[-1]], entry)
-                cf.log_line(entry, f"{show}: {message}")
-                if ok:
+                linked = [str(value) for value in entry.get("linked_ids") or []]
+                todo = [key for key in ids if key not in linked]
+                for torrent_id in todo:
+                    ready = wait_ready([torrent_id])
+                    if ready is None:
+                        cf.log_line(entry, f"{show}: torrent {torrent_id} not finished yet")
+                        continue
+                    ok, message = link_files(args, row, ready[torrent_id], entry)
+                    cf.log_line(entry, f"{show}: {message}")
+                    print(f"{show}: {message}", flush=True)
+                    if ok:
+                        # Every linked pack keeps its own episode count.
+                        counts = entry.setdefault("linked_counts", {})
+                        counts[torrent_id] = int(entry.get("files_ok") or 0)
+                        entry["files_ok"] = sum(counts.values())
+                        linked.append(torrent_id)
+                        entry["linked_ids"] = linked
+                        totals["links"] += int(counts[torrent_id])
+                    # A rejected pack drops itself from entry torrent_ids.
+                live = [str(value) for value in entry.get("torrent_ids", [])]
+                pending = [key for key in live if key not in linked]
+                if linked and not pending:
                     entry["status"] = "cloud"
                     totals["cloud"] += 1
-                    totals["links"] += entry["files_ok"]
                     print(f"{show}: cloud, {entry['files_ok']} episodes", flush=True)
-                else:
-                    print(f"{show}: {message}", flush=True)
+                elif linked:
+                    print(
+                        f"{show}: {len(linked)} linked, {len(pending)} pack(s) pending",
+                        flush=True,
+                    )
             except Exception as exc:  # provider 5xx, DNS, timeout
                 cf.log_line(entry, f"{show}: link failed: {exc}")
                 print(f"{show}: link failed: {exc}", flush=True)

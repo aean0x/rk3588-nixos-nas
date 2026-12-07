@@ -1485,7 +1485,7 @@ def run_fetch(args, rows, state):
     jobs = []
     for row in rows:
         entry = entry_for(state, row["show"])
-        if entry["status"] in TERMINAL:
+        if entry["status"] in TERMINAL and not getattr(args, "revisit", False):
             continue
         jobs.append(Job(row, entry))
     active = {}
@@ -1708,6 +1708,12 @@ def build_parser():
     )
     parser.add_argument(
         "--no-youtube", action="store_true", help="disable the YouTube fallback"
+    )
+    parser.add_argument(
+        "--revisit",
+        action="store_true",
+        help="also process shows already marked cloud/done, submitting only "
+        "candidate hashes not tried yet (use with --only for one show)",
     )
     parser.add_argument(
         "--cloud",
