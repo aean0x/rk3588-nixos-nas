@@ -508,6 +508,9 @@ AS_SLOT_SHOWS = {
     "AS-METAL": "Metalocalypse",
     "AS-TRIGUN": "Trigun",
     "AS-CHAMPLOO": "Samurai Champloo",
+    "AS-GITS": "Ghost in the Shell: Stand Alone Complex",
+    "AS-INUYASHA": "Inuyasha",
+    "AS-OUTLAW": "Outlaw Star",
 }
 
 AS_NEXT_DECO = {
@@ -599,6 +602,26 @@ def as_night_rows(name):
     """20:00-23:30 on that night, one block per slot."""
     times = half_hour_rows((20, 0), (23, 30))
     return [(time, block, None) for time, block in zip(times, AS_NIGHTS[name])]
+# Weeknights are a fixed lineup, not a shuffle: a shuffled rotation repeated
+# one show in two slots (Inuyasha twice), and each night must air eight
+# distinct shows. Anime appears on one or two nights a week per show.
+AS_WEEK_LINEUPS = {
+    "AS-MONDAY": ["AS-FUTURAMA", "AS-KOTH", "AS-RICK", "AS-SP",
+                  "AS-INUYASHA", "AS-BEBOP", "AS-SEALAB", "AS-SMILE"],
+    "AS-TUESDAY": ["AS-FUTURAMA", "AS-KOTH", "AS-RICK", "AS-SP",
+                   "AS-GITS", "AS-TRIGUN", "AS-SPACEGHOST", "AS-SMILE"],
+    "AS-WEDNESDAY": ["AS-KOTH", "AS-FUTURAMA", "AS-SP", "AS-RICK",
+                     "AS-INUYASHA", "AS-CHAMPLOO", "AS-METAL", "AS-SMILE"],
+    "AS-THURSDAY": ["AS-FUTURAMA", "AS-KOTH", "AS-RICK", "AS-SP",
+                    "AS-SMILE", "AS-OUTLAW", "AS-FMA", "AS-SEALAB"],
+}
+
+
+def as_week_rows(name):
+    times = half_hour_rows((20, 0), (23, 30))
+    return [(time, block, None) for time, block in zip(times, AS_WEEK_LINEUPS[name])]
+
+
 WEEKDAY_PRIME = [
     ("18:00:00", "TT", None),
     ("18:30:00", "TTG", None),
@@ -619,8 +642,14 @@ WEEKEND_EVE = [
 ]
 
 TEMPLATE_GRID = {
-    "T-WEEKDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
-    + [("20:00:00", "AS", None)] + AS_LATE,
+    "T-MONDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    + as_week_rows("AS-MONDAY"),
+    "T-TUESDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    + as_week_rows("AS-TUESDAY"),
+    "T-WEDNESDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    + as_week_rows("AS-WEDNESDAY"),
+    "T-THURSDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    + as_week_rows("AS-THURSDAY"),
     "T-FRIDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + FRIDAY_PRIME
     + as_night_rows("AS-FRIDAY"),
     "T-SATURDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
@@ -705,7 +734,10 @@ PLAYOUT_TEMPLATES = (
     (1, ["Saturday"], "T-SATURDAY", "DT-SATURDAY"),
     (2, ["Friday"], "T-FRIDAY", "DT-FRIDAY"),
     (3, ["Sunday"], "T-SUNDAY", "DT-SUNDAY"),
-    (4, ["Monday", "Tuesday", "Wednesday", "Thursday"], "T-WEEKDAY", "DT-STANDARD"),
+    (4, ["Monday"], "T-MONDAY", "DT-STANDARD"),
+    (5, ["Tuesday"], "T-TUESDAY", "DT-STANDARD"),
+    (6, ["Wednesday"], "T-WEDNESDAY", "DT-STANDARD"),
+    (7, ["Thursday"], "T-THURSDAY", "DT-STANDARD"),
 )
 
 CHANNEL_COPY_FIELDS = (
