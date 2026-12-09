@@ -74,7 +74,7 @@ in
       # its status page. Keep retrying: a recovered endpoint must remount
       # without a reboot.
       Restart = "always";
-      RestartSec = 30;
+      RestartSec = 5;
       TimeoutStartSec = "300";
     };
     unitConfig.StartLimitIntervalSec = 0;

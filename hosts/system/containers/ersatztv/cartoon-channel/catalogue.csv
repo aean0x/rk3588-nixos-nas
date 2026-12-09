@@ -64,7 +64,7 @@ DuckTales,1987,Disney Afternoon,Boring,1,G,22,R-BOOM-HV,N,N,DuckTales 1987,2017,
 G.I. Joe: A Real American Hero,1985,Syndication,Boring,1,PG,22,R-BOOM-HV,N,N,G I Joe A Real American Hero,renegades|sigma|resolute|spy troops,,
 He-Man and the Masters of the Universe,1983,Syndication,Boring,1,G,22,R-BOOM-HV,N,N,He Man and the Masters of the Universe 1983,2002|2021|revelation|revolution,,
 Jonny Quest,1964,ABC; CN reruns,Boring,1,PG,22,R-BOOM-HV,N,N,Jonny Quest 1964,real adventures,,
-Lupin the 3rd (Part II),2003,Adult Swim,Filler,4,FamilyNight,24,R-BOOM-HV,N,Y,Lupin the 3rd Part 2,part 4|part 5|part 6|cagliostro,,innuendo; Ian classed Lupin as filler
+Lupin the 3rd (Part II),1977,Adult Swim,Filler,4,FamilyNight,24,LUPIN,N,Y,Lupin the Third Part II,part 4|part 5|part 6|cagliostro,,innuendo; Ian classed Lupin as filler
 M.A.S.K.,1985,Syndication,Boring,1,G,22,R-BOOM-HV,Y,N,M A S K 1985,theatrical|movie|bluray|cher,,
 "Scooby-Doo, Where Are You!",1969,CBS,Boring,1,G,22,R-BOOM-HV,N,N,Scooby Doo Where Are You,whats new|mystery incorporated|movie,,
 The Flintstones,1960,ABC,Boring,1,G,22,R-BOOM-HV,N,N,The Flintstones 1960,movie|viva rock,,
@@ -81,7 +81,7 @@ Digimon Tamers,2001,Fox Kids,EngagingSerial,4,PG,22,R-CC-SERIAL,N,Y,Digimon Tame
 Digimon: Digital Monsters,1999,Fox Kids,EngagingSerial,4,G,22,R-CC-SERIAL,N,Y,Digimon Adventure dub,tamers|frontier|savers|fusion|tri|2020,,Adventure season first
 MegaMan NT Warrior,2003,Kids' WB,Filler,4,G,22,R-CC-SERIAL,N,Y,MegaMan NT Warrior,,,
 Totally Spies!,2002,ABC Family; CN Miguzi,Filler,3,G,22,R-CC-SERIAL,N,N,Totally Spies,movie|undercover|agentki|dubbing|lektor|polish,,
-Xiaolin Showdown,2003,Kids' WB,CasualSerial,4,PG,22,R-CC-SERIAL,N,N,Xiaolin Showdown,chronicles,,
+Xiaolin Showdown,2003,Kids' WB,CasualSerial,4,PG,22,BENCH,N,N,Xiaolin Showdown,chronicles,,"replaced by Ed, Edd n Eddy"
 2 Stupid Dogs,1993,TBS,Filler,2,G,22,R-BOOM,Y,N,2 Stupid Dogs,,,
 Animaniacs,1993,Fox Kids/Kids' WB,Filler,2,G,22,R-BOOM,N,N,Animaniacs 1993,2020,,
 Challenge of the Superfriends,1978,ABC,Boring,1,G,22,R-BOOM,N,N,Super Friends,,,
@@ -115,7 +115,7 @@ Courage the Cowardly Dog,1999,Cartoon Network,Filler,3,PG-parent,22,R-CC,N,N,Cou
 Cow and Chicken,1997,Cartoon Network,Filler,2,PG,22,R-CC,N,N,Cow and Chicken,,,
 Dexter's Laboratory,1996,Cartoon Network,Filler,2,G,22,R-CC,N,N,Dexters Laboratory,,,
 Duck Dodgers,2003,Cartoon Network,Filler,4,G,22,R-CC,N,N,Duck Dodgers,,,
-"Ed, Edd n Eddy",1999,Cartoon Network,Filler,3,G,22,R-CC,N,N,Ed Edd n Eddy,big picture show,,
+"Ed, Edd n Eddy",1999,Cartoon Network,Filler,3,G,22,EEE,N,N,Ed Edd n Eddy,big picture show,,
 Foster's Home for Imaginary Friends,2004,Cartoon Network,Filler,4,G,22,R-CC,N,N,Fosters Home for Imaginary Friends,,,
 Hamtaro,2002,Toonami,Filler,3,G,22,R-CC,Y,Y,Hamtaro dub,,,young-skewing
 Hey Arnold!,1996,Nickelodeon,Filler,2,G,22,R-CC,N,N,Hey Arnold,,,

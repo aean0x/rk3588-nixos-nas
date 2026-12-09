@@ -541,6 +541,8 @@ DEDICATED_BLOCKS = (
     "TOON-SAT",
     "TOON-SUN",
     "TT",
+    "LUPIN",
+    "EEE",
 ) + tuple(AS_SLOT_SHOWS)
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
@@ -548,6 +550,8 @@ ALTERNATES = {
     "TOON-SAT": ["Dragon Ball Z"],
     "TOON-SUN": ["Naruto"],
     "TT": ["Teen Titans"],
+    "LUPIN": ["Lupin the 3rd (Part II)"],
+    "EEE": ["Ed, Edd n Eddy"],
 }
 ALTERNATES.update({block: [show] for block, show in AS_SLOT_SHOWS.items()})
 
@@ -624,9 +628,10 @@ def as_week_rows(name):
 
 WEEKDAY_PRIME = [
     ("18:00:00", "TT", None),
-    ("18:30:00", "TTG", None),
-    ("19:00:00", "SERIOUS", None),
-    ("19:30:00", "CC-SERIAL", None),
+    # Lupin gets a double slot, then Ed, Edd n Eddy holds 19:30.
+    ("18:30:00", "LUPIN", None),
+    ("19:00:00", "LUPIN", None),
+    ("19:30:00", "EEE", None),
 ]
 FRIDAY_PRIME = [
     ("18:00:00", "SERIOUS", None),
@@ -1769,7 +1774,10 @@ def write_schedule(conn, catalogue):
         for start, block, band in rows:
             target = block
             if target not in block_ids:
-                if block.startswith("AS-") and "AS" in block_ids:
+                if block == "LUPIN" and "BOOM-HV" in block_ids:
+                    target = "BOOM-HV"
+                    warn(f"{name} {start}: LUPIN has no content, airs BOOM-HV")
+                elif block.startswith("AS-") and "AS" in block_ids:
                     # An unfetched Adult Swim block keeps the slot in the adult
                     # rotation instead of dropping a kids show there.
                     target = "AS"
