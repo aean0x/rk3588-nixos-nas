@@ -106,6 +106,7 @@ in
       # Single wildcard site — one cert issuance, avoids per-host zone detection bugs
       extraConfig = ''
         *.${domain}, ${domain} {
+          bind ${settings.network.address}
           tls {
             dns cloudflare {env.CF_DNS_API_TOKEN}
             resolvers 1.1.1.1 8.8.8.8

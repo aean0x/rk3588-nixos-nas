@@ -31,6 +31,8 @@ in
     image = image;
     environment = {
       TZ = settings.timeZone;
+      # tailscale serve owns the tailscale0:8409 socket; bind loopback only.
+      ASPNETCORE_URLS = "http://127.0.0.1:${toString port}";
     };
     volumes = [
       "${dataDir}:/config"
