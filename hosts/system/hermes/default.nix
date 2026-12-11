@@ -26,6 +26,7 @@ in
     ./modules/onedrive.nix
     ./modules/policylayer.nix
     ./modules/idealo.nix
+    ./modules/storage-pool.nix
     ./modules/webui-extensions.nix
     ./modules/gbrain-maintenance.nix
     ./modules/gbrain-token-renew.nix
