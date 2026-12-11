@@ -63,16 +63,17 @@ in
     # context.engine = compressor, and would copy models.default into
     # fallback_model — override that on hermes-agent.settings below.
     modelPicker.enable = false;
-    # Fireworks-hosted DeepSeek V4.1 Flash (2026-11-06). A deploy seeded the
-    # live config to this pair at 2026-11-06T11:28:48Z — model, delegation and
-    # cron in one write, the shape services.hermesPnP.models.default emits —
-    # and it has served session, cron and delegation since. The declaration
-    # follows the live value so the next deploy reproduces it instead of
-    # reverting it. Credential: FIREWORKS_API_KEY in the state `.env`
-    # (/var/lib/hermes/.hermes/.env), not the sops `hermesEnv` map.
+    # Fireworks-hosted DeepSeek V4.1 Flash 1017. The fleet moved to Fireworks'
+    # DeepSeek V4.1 Flash on 2026-11-06 (one write seeding model, delegation
+    # and cron, the shape services.hermesPnP.models.default emits); 1017 is
+    # DeepSeek's 2026-10-17 update of the same model at the same Fireworks
+    # rate ($0.30 in / $0.006 cached / $1.20 out per 1M): better agentic and
+    # coding scores, shorter outputs, faster tasks. Credential:
+    # FIREWORKS_API_KEY in the state `.env` (/var/lib/hermes/.hermes/.env), not
+    # the sops `hermesEnv` map.
     models.default = {
       provider = "fireworks";
-      model = "accounts/fireworks/models/deepseek-v4p1-flash";
+      model = "accounts/fireworks/models/deepseek-v4p1-flash-1017";
     };
     models.auxiliary = {
       provider = "deepseek";
