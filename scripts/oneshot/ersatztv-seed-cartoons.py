@@ -523,12 +523,12 @@ AS_NEXT_DECO = {
 
 AS_NIGHTS = {
     "AS-FRIDAY": [
-        "AS-BEBOP", "AS-RICK", "AS-FUTURAMA", "AS-SP",
+        "AS-INUYASHA", "AS-RICK", "AS-FUTURAMA", "AS-SP",
         "AS-SHIN", "AS-KOTH", "AS-AQUA", "AS-SMILE",
     ],
     "AS-SATURDAY": [
-        "AS-BEBOP", "AS-INUYASHA", "AS-SEALAB", "AS-RICK",
-        "AS-SP", "AS-SPACEGHOST", "AS-AQUA", "AS-SMILE",
+        "AS-BEBOP", "AS-RICK", "AS-SP", "AS-SPACEGHOST",
+        "AS-SEALAB", "AS", "AS-AQUA", "AS-SMILE",
     ],
     "AS-SUNDAY": [
         "AS-TRIGUN", "AS-CHAMPLOO", "AS", "AS-SHIN",
@@ -624,11 +624,11 @@ def as_night_rows(name):
 # distinct shows. Anime appears on one or two nights a week per show.
 AS_WEEK_LINEUPS = {
     "AS-MONDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
-                  "AS-INUYASHA", "AS-BEBOP", "AS-SEALAB", "AS-SMILE"],
+                  "AS", "AS", "AS-SEALAB", "AS-SMILE"],
     "AS-TUESDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                    "AS-GITS", "AS-TRIGUN", "AS-SPACEGHOST", "AS-SMILE"],
     "AS-WEDNESDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
-                     "AS-INUYASHA", "AS-CHAMPLOO", "AS-METAL", "AS-SMILE"],
+                     "AS", "AS-CHAMPLOO", "AS", "AS-SMILE"],
     "AS-THURSDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                     "AS-SMILE", "AS-OUTLAW", "AS-FMA", "AS-SEALAB"],
 }
