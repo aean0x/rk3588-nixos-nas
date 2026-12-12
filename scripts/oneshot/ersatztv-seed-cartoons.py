@@ -471,6 +471,7 @@ ROTATIONS = (
     "R-AS",
     "R-SHORTS",
     "R-TTG",
+    "R-AB",
 )
 
 # A rotation with no available shows airs its partner instead.
@@ -485,6 +486,7 @@ ROTATION_FALLBACK = {
     "R-AS": "R-SERIOUS",
     "R-SHORTS": "R-CC",
     "R-TTG": "R-CC",
+    "R-AB": "R-CC",
 }
 
 # The first Adult Swim slot of each weekend night is a fixed opener.
@@ -594,7 +596,11 @@ BOOM_DAY = block_rows([(t, "BOOM") for t in half_hour_rows((9, 0), (14, 0))])
 CC_AFTERNOON = block_rows([(t, "CC") for t in half_hour_rows((14, 30), (17, 30))])
 AS_LATE = block_rows([(t, "AS") for t in half_hour_rows((20, 30), (23, 30))])
 SAT_SERIOUS = block_rows([(t, "SERIOUS") for t in half_hour_rows((9, 0), (11, 0))])
-SAT_CC = block_rows([(time, "CC") for time in half_hour_rows((11, 30), (15, 30))])
+SAT_CC = (
+    block_rows([(time, "CC") for time in half_hour_rows((11, 30), (13, 0))])
+    + [("13:30:00", "AB", None)]
+    + block_rows([(time, "CC") for time in half_hour_rows((14, 0), (15, 30))])
+)
 SAT_CC_HV = block_rows([(t, "CC-HV") for t in half_hour_rows((16, 0), (17, 0))])
 TOONAMI_PRIME = block_rows([(t, "TOONAMI") for t in half_hour_rows((18, 30), (19, 30))])
 
@@ -1800,6 +1806,9 @@ def write_schedule(conn, catalogue):
                 elif block == "LUPIN2" and "BOOM" in block_ids:
                     target = "BOOM"
                     warn(f"{name} {start}: LUPIN2 has no content, airs BOOM")
+                elif block == "AB" and "CC" in block_ids:
+                    target = "CC"
+                    warn(f"{name} {start}: AB has no content, airs CC")
                 elif block.startswith("AS-") and "AS" in block_ids:
                     # An unfetched Adult Swim block keeps the slot in the adult
                     # rotation instead of dropping a kids show there.
