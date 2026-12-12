@@ -542,6 +542,7 @@ DEDICATED_BLOCKS = (
     "TOON-SUN",
     "TT",
     "LUPIN",
+    "LUPIN2",
     "EEE",
     "GOOF",
     "DBALL",
@@ -553,6 +554,7 @@ ALTERNATES = {
     "TOON-SUN": ["Naruto"],
     "TT": ["Teen Titans"],
     "LUPIN": ["Lupin the 3rd (Part II)"],
+    "LUPIN2": ["Lupin the 3rd (Part II)"],
     "EEE": ["Ed, Edd n Eddy"],
     "GOOF": ["Goof Troop"],
     "DBALL": ["Dragon Ball"],
@@ -583,7 +585,7 @@ BOOM_NIGHT = block_rows([(t, "BOOM") for t in half_hour_rows((0, 0), (6, 0))])
 # Reserved morning strip: Lupin double, then Dragon Ball, then Boomerang.
 MORNING_FIXED = [
     ("06:30:00", "LUPIN", None),
-    ("07:00:00", "LUPIN", None),
+    ("07:00:00", "LUPIN2", None),
     ("07:30:00", "DBALL", None),
 ]
 BOOM_AFTER = block_rows([(t, "BOOM") for t in half_hour_rows((8, 0), (8, 30))])
@@ -1788,6 +1790,9 @@ def write_schedule(conn, catalogue):
                 if block == "LUPIN" and "BOOM-HV" in block_ids:
                     target = "BOOM-HV"
                     warn(f"{name} {start}: LUPIN has no content, airs BOOM-HV")
+                elif block == "LUPIN2" and "BOOM" in block_ids:
+                    target = "BOOM"
+                    warn(f"{name} {start}: LUPIN2 has no content, airs BOOM")
                 elif block.startswith("AS-") and "AS" in block_ids:
                     # An unfetched Adult Swim block keeps the slot in the adult
                     # rotation instead of dropping a kids show there.
