@@ -505,7 +505,6 @@ AS_SLOT_SHOWS = {
     "AS-SEALAB": "Sealab 2021",
     "AS-SPACEGHOST": "Space Ghost Coast to Coast",
     "AS-FMA": "Fullmetal Alchemist",
-    "AS-METAL": "Metalocalypse",
     "AS-TRIGUN": "Trigun",
     "AS-CHAMPLOO": "Samurai Champloo",
     "AS-GITS": "Ghost in the Shell: Stand Alone Complex",
@@ -528,12 +527,12 @@ AS_NIGHTS = {
         "AS-SHIN", "AS-KOTH", "AS-AQUA", "AS-SMILE",
     ],
     "AS-SATURDAY": [
-        "AS-FMA", "AS-SHIN", "AS-SEALAB", "AS-RICK",
+        "AS-BEBOP", "AS-INUYASHA", "AS-SEALAB", "AS-RICK",
         "AS-SP", "AS-SPACEGHOST", "AS-AQUA", "AS-SMILE",
     ],
     "AS-SUNDAY": [
-        "AS-TRIGUN", "AS-AQUA", "AS-METAL", "AS-SHIN",
-        "AS-RICK", "AS-SP", "AS-CHAMPLOO", "AS-SMILE",
+        "AS-TRIGUN", "AS-CHAMPLOO", "AS", "AS-SHIN",
+        "AS-RICK", "AS-SP", "AS-AQUA", "AS-SMILE",
     ],
 }
 
@@ -546,6 +545,7 @@ DEDICATED_BLOCKS = (
     "EEE",
     "GOOF",
     "DBALL",
+    "CLYOKO",
 ) + tuple(AS_SLOT_SHOWS)
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
@@ -558,6 +558,7 @@ ALTERNATES = {
     "EEE": ["Ed, Edd n Eddy"],
     "GOOF": ["Goof Troop"],
     "DBALL": ["Dragon Ball"],
+    "CLYOKO": ["Code Lyoko"],
 }
 ALTERNATES.update({block: [show] for block, show in AS_SLOT_SHOWS.items()})
 
@@ -656,6 +657,12 @@ WEEKEND_EVE = [
     ("17:00:00", "CC-HV", None),
     ("17:30:00", "CC", None),
 ]
+SUNDAY_EVE = [
+    ("16:00:00", "TTG", None),
+    ("16:30:00", "CC-HV", None),
+    ("17:00:00", "CC-HV", None),
+    ("17:30:00", "CLYOKO", None),
+]
 
 TEMPLATE_GRID = {
     "T-MONDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
@@ -671,7 +678,7 @@ TEMPLATE_GRID = {
     "T-SATURDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SAT", None)] + TOONAMI_PRIME
     + as_night_rows("AS-SATURDAY"),
-    "T-SUNDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
+    "T-SUNDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + SAT_SERIOUS + SAT_CC + SUNDAY_EVE
     + [("18:00:00", "TOON-SUN", None)] + TOONAMI_PRIME
     + as_night_rows("AS-SUNDAY"),
 }
@@ -711,7 +718,7 @@ def build_deco_windows(present):
         ("DT-SUNDAY", "AS-SUNDAY"),
     ):
         for start, end, block, successor in _night_windows(night):
-            if block in present and successor in present:
+            if block in present and successor in present and successor in AS_NEXT_DECO:
                 windows[template].append((start, end, AS_NEXT_DECO[successor]))
             else:
                 windows[template].append((start, end, "DECO-AS"))
