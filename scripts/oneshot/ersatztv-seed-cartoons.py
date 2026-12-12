@@ -543,6 +543,8 @@ DEDICATED_BLOCKS = (
     "TT",
     "LUPIN",
     "EEE",
+    "GOOF",
+    "DBALL",
 ) + tuple(AS_SLOT_SHOWS)
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
@@ -552,6 +554,8 @@ ALTERNATES = {
     "TT": ["Teen Titans"],
     "LUPIN": ["Lupin the 3rd (Part II)"],
     "EEE": ["Ed, Edd n Eddy"],
+    "GOOF": ["Goof Troop"],
+    "DBALL": ["Dragon Ball"],
 }
 ALTERNATES.update({block: [show] for block, show in AS_SLOT_SHOWS.items()})
 
@@ -575,8 +579,14 @@ def block_rows(spec):
 # Weekly grid: category blocks by clock, so the channel never mixes eras.
 # Mornings are Boomerang, afternoons Cartoon Cartoon, prime time Toonami on
 # the weekend, and Adult Swim at 20:00 every night.
-BOOM_NIGHT = block_rows([(t, "BOOM") for t in half_hour_rows((0, 0), (6, 30))])
-BOOM_MORNING = block_rows([(t, "BOOM-HV") for t in half_hour_rows((7, 0), (8, 30))])
+BOOM_NIGHT = block_rows([(t, "BOOM") for t in half_hour_rows((0, 0), (6, 0))])
+# Reserved morning strip: Lupin double, then Dragon Ball, then Boomerang.
+MORNING_FIXED = [
+    ("06:30:00", "LUPIN", None),
+    ("07:00:00", "LUPIN", None),
+    ("07:30:00", "DBALL", None),
+]
+BOOM_AFTER = block_rows([(t, "BOOM") for t in half_hour_rows((8, 0), (8, 30))])
 BOOM_DAY = block_rows([(t, "BOOM") for t in half_hour_rows((9, 0), (14, 0))])
 CC_AFTERNOON = block_rows([(t, "CC") for t in half_hour_rows((14, 30), (17, 30))])
 AS_LATE = block_rows([(t, "AS") for t in half_hour_rows((20, 30), (23, 30))])
@@ -610,13 +620,13 @@ def as_night_rows(name):
 # one show in two slots (Inuyasha twice), and each night must air eight
 # distinct shows. Anime appears on one or two nights a week per show.
 AS_WEEK_LINEUPS = {
-    "AS-MONDAY": ["AS-FUTURAMA", "AS-KOTH", "AS-RICK", "AS-SP",
+    "AS-MONDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                   "AS-INUYASHA", "AS-BEBOP", "AS-SEALAB", "AS-SMILE"],
-    "AS-TUESDAY": ["AS-FUTURAMA", "AS-KOTH", "AS-RICK", "AS-SP",
+    "AS-TUESDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                    "AS-GITS", "AS-TRIGUN", "AS-SPACEGHOST", "AS-SMILE"],
-    "AS-WEDNESDAY": ["AS-KOTH", "AS-FUTURAMA", "AS-SP", "AS-RICK",
+    "AS-WEDNESDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                      "AS-INUYASHA", "AS-CHAMPLOO", "AS-METAL", "AS-SMILE"],
-    "AS-THURSDAY": ["AS-FUTURAMA", "AS-KOTH", "AS-RICK", "AS-SP",
+    "AS-THURSDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                     "AS-SMILE", "AS-OUTLAW", "AS-FMA", "AS-SEALAB"],
 }
 
@@ -628,9 +638,8 @@ def as_week_rows(name):
 
 WEEKDAY_PRIME = [
     ("18:00:00", "TT", None),
-    # Lupin gets a double slot, then Ed, Edd n Eddy holds 19:30.
-    ("18:30:00", "LUPIN", None),
-    ("19:00:00", "LUPIN", None),
+    ("18:30:00", "TTG", None),
+    ("19:00:00", "GOOF", None),
     ("19:30:00", "EEE", None),
 ]
 FRIDAY_PRIME = [
@@ -647,20 +656,20 @@ WEEKEND_EVE = [
 ]
 
 TEMPLATE_GRID = {
-    "T-MONDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    "T-MONDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
     + as_week_rows("AS-MONDAY"),
-    "T-TUESDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    "T-TUESDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
     + as_week_rows("AS-TUESDAY"),
-    "T-WEDNESDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    "T-WEDNESDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
     + as_week_rows("AS-WEDNESDAY"),
-    "T-THURSDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
+    "T-THURSDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + BOOM_DAY + CC_AFTERNOON + WEEKDAY_PRIME
     + as_week_rows("AS-THURSDAY"),
-    "T-FRIDAY": BOOM_NIGHT + BOOM_MORNING + BOOM_DAY + CC_AFTERNOON + FRIDAY_PRIME
+    "T-FRIDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + BOOM_DAY + CC_AFTERNOON + FRIDAY_PRIME
     + as_night_rows("AS-FRIDAY"),
-    "T-SATURDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
+    "T-SATURDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SAT", None)] + TOONAMI_PRIME
     + as_night_rows("AS-SATURDAY"),
-    "T-SUNDAY": BOOM_NIGHT + BOOM_MORNING + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
+    "T-SUNDAY": BOOM_NIGHT + MORNING_FIXED + BOOM_AFTER + SAT_SERIOUS + SAT_CC + WEEKEND_EVE
     + [("18:00:00", "TOON-SUN", None)] + TOONAMI_PRIME
     + as_night_rows("AS-SUNDAY"),
 }
@@ -1741,7 +1750,9 @@ def write_schedule(conn, catalogue):
         # (S07E47 twice with TTG), so the show contributes one item. An opener
         # card may precede it: fixed slots play bumper -> show, which is the
         # faithful order.
-        opener_pool = name
+        opener_pool = name if (
+            name.startswith("AS-") or name in ("TT", "TOON-SAT", "TOON-SUN")
+        ) else None
         index = 1
         opener = opener_collections.get(opener_pool or "")
         if opener and opener[1] > 0:
