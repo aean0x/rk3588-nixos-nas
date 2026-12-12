@@ -1673,6 +1673,24 @@ def write_schedule(conn, catalogue):
             source = ROTATION_FALLBACK[name]
         conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
         for row in members:
+            if row.get("role") == "R-AB":
+                # Two block items need two short episodes; the paired 23-minute
+                # files would overflow the slot. Collect single segments only.
+                short = conn.execute(
+                    '''SELECT e."Id" FROM "Episode" e
+                       JOIN "MediaVersion" mv ON mv."EpisodeId" = e."Id"
+                       JOIN "Season" se ON se."Id" = e."SeasonId"
+                       WHERE se."ShowId" = ? AND mv."Duration" < "00:15:00"''',
+                    (row["show_id"],),
+                ).fetchall()
+                for (episode_id,) in short:
+                    conn.execute(
+                        '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
+                                                                   "CustomIndex")
+                           VALUES (?, ?, NULL)''',
+                        (collection_id, episode_id),
+                    )
+                continue
             conn.execute(
                 '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
                                                            "CustomIndex")
