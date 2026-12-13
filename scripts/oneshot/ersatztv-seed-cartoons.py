@@ -543,7 +543,6 @@ DEDICATED_BLOCKS = (
     "TOON-SUN",
     "TT",
     "LUPIN",
-    "LUPIN2",
     "EEE",
     "GOOF",
     "DBALL",
@@ -556,7 +555,6 @@ ALTERNATES = {
     "TOON-SUN": ["Naruto"],
     "TT": ["Teen Titans"],
     "LUPIN": ["Lupin the 3rd (Part II)"],
-    "LUPIN2": ["Lupin the 3rd (Part II)"],
     "EEE": ["Ed, Edd n Eddy"],
     "GOOF": ["Goof Troop"],
     "DBALL": ["Dragon Ball"],
@@ -588,7 +586,7 @@ BOOM_NIGHT = block_rows([(t, "BOOM") for t in half_hour_rows((0, 0), (6, 0))])
 # Reserved morning strip: Lupin double, then Dragon Ball, then Boomerang.
 MORNING_FIXED = [
     ("06:30:00", "LUPIN", None),
-    ("07:00:00", "LUPIN2", None),
+    ("07:00:00", "LUPIN", None),
     ("07:30:00", "DBALL", None),
 ]
 BOOM_AFTER = block_rows([(t, "BOOM") for t in half_hour_rows((8, 0), (8, 30))])
@@ -1271,6 +1269,104 @@ def insert_smart_block_item(conn, block_id, index, smart_id, playback_order):
     )
 
 
+def replace_collection_items(conn, collection_id, wanted):
+    """Rewrite a collection's items only when the desired list differs.
+
+    The playout enumerators key their position off these rows. Rebuilding an
+    unchanged collection on every reseed moves that position and replays the
+    opening items, so an unchanged collection is left exactly as it is.
+    """
+    current = [
+        tuple(row)
+        for row in conn.execute(
+            'SELECT "MediaItemId" FROM "CollectionItem" WHERE "CollectionId" = ? ORDER BY rowid',
+            (collection_id,),
+        )
+    ]
+    if current == [tuple(w) for w in wanted]:
+        return False
+    conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
+    for (media_id,) in wanted:
+        conn.execute(
+            '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
+                                                       "CustomIndex")
+               VALUES (?, ?, NULL)''',
+            (collection_id, media_id),
+        )
+    return True
+
+
+def replace_block_items(conn, block_id, wanted):
+    """Rewrite a block's items only when the desired rows differ."""
+    columns = ('"Index", "CollectionType", "CollectionId", "MediaItemId", '
+               '"SmartCollectionId", "PlaybackOrder", "IncludeInProgramGuide"')
+    current = [
+        tuple(row)
+        for row in conn.execute(
+            f'SELECT {columns} FROM "BlockItem" WHERE "BlockId" = ? ORDER BY "Index"',
+            (block_id,),
+        )
+    ]
+    if current == [tuple(w) for w in wanted]:
+        return False
+    conn.execute('DELETE FROM "BlockItem" WHERE "BlockId" = ?', (block_id,))
+    for index, col_type, col_id, media_id, smart_id, order, guide in wanted:
+        conn.execute(
+            '''INSERT INTO "BlockItem" ("Index", "BlockId", "CollectionType", "CollectionId",
+                                       "MediaItemId", "MultiCollectionId", "SmartCollectionId",
+                                       "PlaybackOrder", "IncludeInProgramGuide", "DisableWatermarks",
+                                       "SearchQuery", "SearchTitle")
+               VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, NULL, NULL)''',
+            (index, block_id, col_type, col_id, media_id, smart_id, order, guide),
+        )
+    return True
+
+
+def replace_template_items(conn, template_id, wanted):
+    current = [
+        tuple(row)
+        for row in conn.execute(
+            'SELECT "StartTime", "BlockId" FROM "TemplateItem" '
+            'WHERE "TemplateId" = ? ORDER BY "StartTime"',
+            (template_id,),
+        )
+    ]
+    if current == [tuple(w) for w in wanted]:
+        return False
+    conn.execute('DELETE FROM "TemplateItem" WHERE "TemplateId" = ?', (template_id,))
+    for start, block_id in wanted:
+        conn.execute(
+            '''INSERT INTO "TemplateItem" ("TemplateId", "BlockId", "StartTime")
+               VALUES (?, ?, ?)''',
+            (template_id, block_id, start),
+        )
+    return True
+
+
+def replace_deco_template_items(conn, deco_template_id, wanted):
+    current = [
+        tuple(row)
+        for row in conn.execute(
+            'SELECT "DecoId", "StartTime", "EndTime" FROM "DecoTemplateItem" '
+            'WHERE "DecoTemplateId" = ? ORDER BY "StartTime"',
+            (deco_template_id,),
+        )
+    ]
+    if current == [tuple(w) for w in wanted]:
+        return False
+    conn.execute(
+        'DELETE FROM "DecoTemplateItem" WHERE "DecoTemplateId" = ?', (deco_template_id,)
+    )
+    for deco_id, start, end in wanted:
+        conn.execute(
+            '''INSERT INTO "DecoTemplateItem" ("DecoTemplateId", "DecoId", "StartTime",
+                                              "EndTime")
+               VALUES (?, ?, ?, ?)''',
+            (deco_template_id, deco_id, start, end),
+        )
+    return True
+
+
 # --- phase: libraries -------------------------------------------------------
 
 
@@ -1671,7 +1767,7 @@ def write_schedule(conn, catalogue):
             # Only an empty rotation falls back; two or three shows still fill
             # slots, and dropping them would take them off air entirely.
             source = ROTATION_FALLBACK[name]
-        conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
+        wanted = []
         for row in members:
             if row.get("role") == "R-AB":
                 # Two block items need two short episodes; the paired 23-minute
@@ -1683,20 +1779,10 @@ def write_schedule(conn, catalogue):
                        WHERE se."ShowId" = ? AND mv."Duration" < "00:15:00"''',
                     (row["show_id"],),
                 ).fetchall()
-                for (episode_id,) in short:
-                    conn.execute(
-                        '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
-                                                                   "CustomIndex")
-                           VALUES (?, ?, NULL)''',
-                        (collection_id, episode_id),
-                    )
+                wanted.extend((episode_id,) for (episode_id,) in short)
                 continue
-            conn.execute(
-                '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
-                                                           "CustomIndex")
-                   VALUES (?, ?, NULL)''',
-                (collection_id, row["show_id"]),
-            )
+            wanted.append((row["show_id"],))
+        replace_collection_items(conn, collection_id, wanted)
         rotation_plan[name[2:]] = {
             "collection": name,
             "members": members,
@@ -1721,14 +1807,7 @@ def write_schedule(conn, catalogue):
 
     def opener_collection(name, media_ids):
         collection_id = upsert_collection(conn, f"C-{name}")
-        conn.execute('DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (collection_id,))
-        for media_id in media_ids:
-            conn.execute(
-                '''INSERT OR REPLACE INTO "CollectionItem" ("CollectionId", "MediaItemId",
-                                                           "CustomIndex")
-                   VALUES (?, ?, NULL)''',
-                (collection_id, media_id),
-            )
+        replace_collection_items(conn, collection_id, [(media_id,) for media_id in media_ids])
         return collection_id, len(media_ids)
 
     generic_ids = collect_opener("opener-as")
@@ -1745,18 +1824,13 @@ def write_schedule(conn, catalogue):
         block_name = collection[2:]
         block_id = upsert_block(conn, block_group_id, block_name, now)
         block_ids[block_name] = block_id
-        conn.execute('DELETE FROM "BlockItem" WHERE "BlockId" = ?', (block_id,))
         plan = rotation_plan[block_name]
-        for index in range(1, plan["items"] + 1):
-            insert_block_item(
-                conn,
-                block_id,
-                index,
-                COLLECTION_TYPE_COLLECTION,
-                collection_ids[plan["source"]],
-                None,
-                PLAYBACK_ORDER_SHUFFLE,
-            )
+        wanted = [
+            (index, COLLECTION_TYPE_COLLECTION, collection_ids[plan["source"]],
+             None, None, PLAYBACK_ORDER_SHUFFLE, 1)
+            for index in range(1, plan["items"] + 1)
+        ]
+        replace_block_items(conn, block_id, wanted)
         plan["block_id"] = block_id
 
     for name in DEDICATED_BLOCKS:
@@ -1765,20 +1839,12 @@ def write_schedule(conn, catalogue):
         row = dedicated[name]
         block_id = upsert_block(conn, block_group_id, name, now)
         block_ids[name] = block_id
-        conn.execute('DELETE FROM "BlockItem" WHERE "BlockId" = ?', (block_id,))
         # A single-show collection, not a TelevisionShow item: the collection
         # enumerator is the path known to fill blocks on this build, and with
         # one member it still plays the show in season/episode order.
         serial_name = f"C-{name}"
         serial_id = upsert_collection(conn, serial_name)
-        conn.execute(
-            'DELETE FROM "CollectionItem" WHERE "CollectionId" = ?', (serial_id,)
-        )
-        conn.execute(
-            '''INSERT INTO "CollectionItem" ("CollectionId", "MediaItemId", "CustomIndex")
-               VALUES (?, ?, NULL)''',
-            (serial_id, row["show_id"]),
-        )
+        replace_collection_items(conn, serial_id, [(row["show_id"],)])
         # A dedicated block with two show items replayed the same episode
         # (S07E47 twice with TTG), so the show contributes one item. An opener
         # card may precede it: fixed slots play bumper -> show, which is the
@@ -1787,23 +1853,21 @@ def write_schedule(conn, catalogue):
             name.startswith("AS-") or name in ("TT", "TOON-SAT", "TOON-SUN")
         ) else None
         index = 1
+        wanted = []
         opener = opener_collections.get(opener_pool or "")
         if opener and opener[1] > 0:
             # The opener is a 6-second card: keep it out of the programme guide
             # so the slot is titled by the show, not by the card's file name.
-            insert_block_item_guide(
-                conn, block_id, index, opener[0], PLAYBACK_ORDER_SHUFFLE, 0
+            wanted.append(
+                (index, COLLECTION_TYPE_COLLECTION, opener[0],
+                 None, None, PLAYBACK_ORDER_SHUFFLE, 0)
             )
             index += 1
-        insert_block_item(
-            conn,
-            block_id,
-            index,
-            COLLECTION_TYPE_COLLECTION,
-            serial_id,
-            None,
-            PLAYBACK_ORDER_SEASON_EPISODE,
+        wanted.append(
+            (index, COLLECTION_TYPE_COLLECTION, serial_id,
+             None, None, PLAYBACK_ORDER_SEASON_EPISODE, 1)
         )
+        replace_block_items(conn, block_id, wanted)
         dedicated[name] = dict(row, block_id=block_id, items=index)
 
     # Templates + items (omitted blocks drop their grid rows).
@@ -1813,7 +1877,7 @@ def write_schedule(conn, catalogue):
     for name, rows in TEMPLATE_GRID.items():
         template_id = upsert_template(conn, template_group_id, name, now)
         template_ids[name] = template_id
-        conn.execute('DELETE FROM "TemplateItem" WHERE "TemplateId" = ?', (template_id,))
+        wanted = []
         written = 0
         for start, block, band in rows:
             target = block
@@ -1837,12 +1901,9 @@ def write_schedule(conn, catalogue):
                     if target is None:
                         continue
                     warn(f"{name} {start}: {block} has no content, airs {target}")
-            conn.execute(
-                '''INSERT INTO "TemplateItem" ("TemplateId", "BlockId", "StartTime")
-                   VALUES (?, ?, ?)''',
-                (template_id, block_ids[target], start),
-            )
+            wanted.append((start, block_ids[target]))
             written += 1
+        replace_template_items(conn, template_id, wanted)
         template_plan[name] = {"items": written, "rows": len(rows)}
 
     # Decos.
@@ -1862,16 +1923,11 @@ def write_schedule(conn, catalogue):
             conn, deco_template_group_id, name, now
         )
         deco_template_ids[name] = deco_template_id
-        conn.execute(
-            'DELETE FROM "DecoTemplateItem" WHERE "DecoTemplateId" = ?', (deco_template_id,)
+        replace_deco_template_items(
+            conn,
+            deco_template_id,
+            [(deco_ids[deco_name], start, end) for start, end, deco_name in windows],
         )
-        for start, end, deco_name in windows:
-            conn.execute(
-                '''INSERT INTO "DecoTemplateItem" ("DecoTemplateId", "DecoId", "StartTime",
-                                                  "EndTime")
-                   VALUES (?, ?, ?, ?)''',
-                (deco_template_id, deco_ids[deco_name], start, end),
-            )
         deco_template_plan[name] = {"windows": len(windows)}
 
     # Channel.
