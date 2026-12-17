@@ -1966,12 +1966,12 @@ def write_schedule(conn, catalogue):
 
     # Playout + playout templates.
     playout = ensure_playout(conn, channel["id"], deco_ids["DECO-CN"])
-    # BlockItem ids change on every reseed, so the history they carry is stale:
-    # its keys point at old ids and every enumerator exhausts, which fills the
-    # channel with bumpers. The playout is rebuilt from scratch on restart.
+    # The playout is rebuilt from scratch on restart, but PlayoutHistory is the
+    # enumerator cursor: its keys are BlockId/CollectionId (upserted by name,
+    # stable across reseeds). Deleting it reset every show to episode 1 on
+    # each line-up change, so it is kept.
     for table in ("PlayoutItemGraphicsElement", "PlayoutItemWatermark", "PlayoutItem"):
         conn.execute(f'DELETE FROM "{table}" WHERE "PlayoutId" = ?', (playout["id"],))
-    conn.execute('DELETE FROM "PlayoutHistory" WHERE "PlayoutId" = ?', (playout["id"],))
     conn.execute('DELETE FROM "PlayoutTemplate" WHERE "PlayoutId" = ?', (playout["id"],))
     for index, days, template_name, deco_template_name in PLAYOUT_TEMPLATES:
         conn.execute(
