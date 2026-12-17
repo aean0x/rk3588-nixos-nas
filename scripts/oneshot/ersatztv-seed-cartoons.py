@@ -1664,6 +1664,7 @@ def tag_bumpers(conn):
         ("%breaks/adultswim/%", "adultswim"),
         ("%breaks/toonami-reels/%", "toonreel"),
         ("%breaks/toonami-bumpreels/%", "toonamireel"),
+        ("%cartoon-channel/breakreel/%", "breakreel"),
         ("%breaks/adultswim-reels/%", "asreel"),
         ("%breaks/tt-reels/%", "ttreel"),
 
