@@ -441,6 +441,7 @@ SMART_COLLECTIONS = {
     "BRK-TOONAMI": "type:other_video AND (tag:toonami OR tag:musicbreaks)",
     "BRK-AS": "type:other_video AND tag:adultswim",
     "BRK-TOON-REEL": "type:other_video AND tag:toonreel",
+    "BRK-TOONAMI-REEL": "type:other_video AND tag:toonamireel",
     "BRK-AS-REEL": "type:other_video AND tag:asreel",
     **{
         f"BRK-ASN-{block[3:].lower()}": f"type:other_video AND tag:asnext-{block[3:].lower()}"
@@ -525,7 +526,7 @@ AS_NEXT_DECO = {
 
 AS_NIGHTS = {
     "AS-FRIDAY": [
-        "AS-INUYASHA", "AS-RICK", "AS-FUTURAMA", "AS-SP",
+        "AS-INUYASHA", "AS-RICK", "AS-FUTURAMA", "AS-CHAMPLOO",
         "AS-SHIN", "AS-KOTH", "AS-AQUA", "AS-SMILE",
     ],
     "AS-SATURDAY": [
@@ -547,6 +548,7 @@ DEDICATED_BLOCKS = (
     "GOOF",
     "DBALL",
     "CLYOKO",
+    "POKE",
 ) + tuple(AS_SLOT_SHOWS)
 
 # Block contents, copied exactly. A leading "@" marks a catalogue role.
@@ -559,6 +561,7 @@ ALTERNATES = {
     "GOOF": ["Goof Troop"],
     "DBALL": ["Dragon Ball"],
     "CLYOKO": ["Code Lyoko"],
+    "POKE": ["Pokemon"],
 }
 ALTERNATES.update({block: [show] for block, show in AS_SLOT_SHOWS.items()})
 
@@ -591,7 +594,10 @@ MORNING_FIXED = [
 ]
 BOOM_AFTER = block_rows([(t, "BOOM") for t in half_hour_rows((8, 0), (8, 30))])
 BOOM_DAY = block_rows([(t, "BOOM") for t in half_hour_rows((9, 0), (14, 0))])
-CC_AFTERNOON = block_rows([(t, "CC") for t in half_hour_rows((14, 30), (17, 30))])
+CC_AFTERNOON = (
+    block_rows([(t, "CC") for t in half_hour_rows((14, 30), (17, 0))])
+    + [("17:30:00", "GOOF", None)]
+)
 AS_LATE = block_rows([(t, "AS") for t in half_hour_rows((20, 30), (23, 30))])
 SAT_SERIOUS = block_rows([(t, "SERIOUS") for t in half_hour_rows((9, 0), (11, 0))])
 SAT_CC = (
@@ -632,7 +638,7 @@ AS_WEEK_LINEUPS = {
     "AS-TUESDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                    "AS-GITS", "AS-TRIGUN", "AS-SPACEGHOST", "AS-SMILE"],
     "AS-WEDNESDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
-                     "AS", "AS-CHAMPLOO", "AS", "AS-SMILE"],
+                     "AS", "AS", "AS", "AS-SMILE"],
     "AS-THURSDAY": ["AS-FUTURAMA", "AS-RICK", "AS-SP", "AS-KOTH",
                     "AS-SMILE", "AS-OUTLAW", "AS-FMA", "AS-SEALAB"],
 }
@@ -646,7 +652,7 @@ def as_week_rows(name):
 WEEKDAY_PRIME = [
     ("18:00:00", "TT", None),
     ("18:30:00", "TTG", None),
-    ("19:00:00", "GOOF", None),
+    ("19:00:00", "POKE", None),
     ("19:30:00", "EEE", None),
 ]
 FRIDAY_PRIME = [
@@ -734,7 +740,7 @@ def build_deco_windows(present):
 DECO_SPECS = {
     "DECO-CN": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, FILLER_COLLECTION, 1,
                 DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
-    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TOON-REEL", 1,
+    "DECO-TOONAMI": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-TOONAMI-REEL", 1,
                      DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
     "DECO-AS": (DECO_MODE_OVERRIDE, COLLECTION_TYPE_SMART_COLLECTION, "BRK-AS-REEL", 1,
                 DECO_MODE_INHERIT, COLLECTION_TYPE_COLLECTION, None),
@@ -1657,6 +1663,7 @@ def tag_bumpers(conn):
         ("%breaks/toonami/%", "toonami"),
         ("%breaks/adultswim/%", "adultswim"),
         ("%breaks/toonami-reels/%", "toonreel"),
+        ("%breaks/toonami-bumpreels/%", "toonamireel"),
         ("%breaks/adultswim-reels/%", "asreel"),
         ("%breaks/tt-reels/%", "ttreel"),
 
@@ -1769,7 +1776,7 @@ def write_schedule(conn, catalogue):
             source = ROTATION_FALLBACK[name]
         wanted = []
         for row in members:
-            if row.get("role") == "R-AB":
+            if row.get("role") in ("R-AB", "R-TTG"):
                 # Two block items need two short episodes; the paired 23-minute
                 # files would overflow the slot. Collect single segments only.
                 short = conn.execute(
@@ -1812,10 +1819,13 @@ def write_schedule(conn, catalogue):
 
     generic_ids = collect_opener("opener-as")
     opener_collections = {}
-    for block in DEDICATED_BLOCKS:
-        key = "toon" if block.startswith("TOON-") else block.replace("AS-", "").lower()
-        ids = collect_opener(f"opener-{key}") or generic_ids
-        opener_collections[block] = opener_collection(f"OPEN-{block}", ids)
+    opener_keys = ["toon", "toonami", "as", "tt"]
+    opener_keys += [block.replace("AS-", "").lower() for block in AS_SLOT_SHOWS]
+    for key in opener_keys:
+        ids = collect_opener(f"opener-{key}")
+        if not ids:
+            ids = collect_opener("opener-toon") or generic_ids
+        opener_collections[key] = opener_collection(f"OPEN-{key}", ids)
 
     # Blocks + items (the block drops the collection's R- prefix).
     block_group_id = upsert_named_group(conn, "BlockGroup", GROUP_NAME)
@@ -1825,11 +1835,23 @@ def write_schedule(conn, catalogue):
         block_id = upsert_block(conn, block_group_id, block_name, now)
         block_ids[block_name] = block_id
         plan = rotation_plan[block_name]
-        wanted = [
-            (index, COLLECTION_TYPE_COLLECTION, collection_ids[plan["source"]],
-             None, None, PLAYBACK_ORDER_SHUFFLE, 1)
-            for index in range(1, plan["items"] + 1)
-        ]
+        if block_name == "TOONAMI":
+            okey = "toonami"
+        elif block_name.startswith("AS"):
+            okey = "as"
+        else:
+            okey = "toon"
+        wanted = []
+        index = 1
+        opener = opener_collections.get(okey)
+        if opener and opener[1] > 0:
+            wanted.append((index, COLLECTION_TYPE_COLLECTION, opener[0],
+                           None, None, PLAYBACK_ORDER_SHUFFLE, 0))
+            index += 1
+        for _ in range(plan["items"]):
+            wanted.append((index, COLLECTION_TYPE_COLLECTION, collection_ids[plan["source"]],
+                           None, None, PLAYBACK_ORDER_SHUFFLE, 1))
+            index += 1
         replace_block_items(conn, block_id, wanted)
         plan["block_id"] = block_id
 
@@ -1849,12 +1871,17 @@ def write_schedule(conn, catalogue):
         # (S07E47 twice with TTG), so the show contributes one item. An opener
         # card may precede it: fixed slots play bumper -> show, which is the
         # faithful order.
-        opener_pool = name if (
-            name.startswith("AS-") or name in ("TT", "TOON-SAT", "TOON-SUN")
-        ) else None
+        if name.startswith("AS-"):
+            opener_pool = name.replace("AS-", "").lower()
+        elif name.startswith("TOON-"):
+            opener_pool = "toonami"
+        elif name == "TT":
+            opener_pool = "tt"
+        else:
+            opener_pool = "toon"
         index = 1
         wanted = []
-        opener = opener_collections.get(opener_pool or "")
+        opener = opener_collections.get(opener_pool) or opener_collections.get("toon")
         if opener and opener[1] > 0:
             # The opener is a 6-second card: keep it out of the programme guide
             # so the slot is titled by the show, not by the card's file name.
@@ -1891,6 +1918,9 @@ def write_schedule(conn, catalogue):
                 elif block == "AB" and "CC" in block_ids:
                     target = "CC"
                     warn(f"{name} {start}: AB has no content, airs CC")
+                elif block == "POKE" and "TT" in block_ids:
+                    target = "TT"
+                    warn(f"{name} {start}: POKE has no content, airs TT")
                 elif block.startswith("AS-") and "AS" in block_ids:
                     # An unfetched Adult Swim block keeps the slot in the adult
                     # rotation instead of dropping a kids show there.
