@@ -222,6 +222,31 @@ in
         }
       ];
 
+      # Home Assistant gateway platform. HASS_TOKEN (sops hermesEnv) is what turns
+      # the adapter on, and its event filter is closed by default: with no
+      # watch_domains / watch_entities / watch_all it connects on every gateway
+      # start and drops 100% of state_changed events (gateway.log carries one
+      # "No watch_domains" warning per connect, 235 of them; see
+      # docs/user-guide/messaging/homeassistant).
+      # Measured state changes 2026-10-18..25 (/api/history) decided the surface:
+      # person.* 3.8/day and binary_sensor.solar_battery_grid 0.3/day are the only
+      # event-shaped, action-carrying signals in this install. Rejected on volume
+      # or emptiness: sensor.energy_meter_power 27834/day,
+      # sensor.solar_battery_battery_power 957/day, media_player 526/day (mostly
+      # living_room_tv flapping while unavailable), cover 9.9/day (two hand-moved
+      # shutters, nothing consumes the position), todo.shopping_list 0 (empty; the
+      # household shops on Trello). No climate, alarm_control_panel or lock entity
+      # exists here at all, so the docs' starter set is empty for this house.
+      # Each delivered event costs a full agent turn plus a Home Assistant
+      # persistent notification, so the surface stays at event-shaped state and
+      # telemetry is read on demand through the ha_* tools. cooldown_seconds 300
+      # collapses a device-tracker flap (default 30).
+      platforms.homeassistant.extra = {
+        watch_domains = [ "person" ];
+        watch_entities = [ "binary_sensor.solar_battery_grid" ];
+        cooldown_seconds = 300;
+      };
+
       # Permanent. <= 0 disables the threaded hook path, so hooks run on the
       # caller thread; refusal-advice requires that (its transform_tool_result
       # does pure string work on one result, and hook work that can block
@@ -263,9 +288,38 @@ in
       # Auxiliary falls back to OpenRouter when Fireworks is down. Schema
       # default is a paid SKU; keep fallbacks on :free (live hygiene
       # 2026-09-02). Nested merge with composer slot seeds.
+      #
+      # approval is pinned OFF the session provider. The guardian gates every
+      # flagged command and fails closed, and the aux recovery ladder has no
+      # 5xx rung: `_FALLBACK_REASONS` in agent/auxiliary_client.py names auth,
+      # payment, rate-limit, model-incompatible, invalid-response, timeout and
+      # connection errors, so a DeepSeek 503 raises out of the ladder (the
+      # built-in same-provider retry only re-hits DeepSeek) and
+      # tools/approval_smart.py turns that into "escalate", i.e. a 300 s human
+      # wait per gated command. Pinning the guardian to the declared
+      # fallback_model decorrelates it from a DeepSeek burst; reasoning_effort
+      # stays none so a 16-token verdict cannot be spent on hidden reasoning.
+      #
+      # hermes-pnp's models.nix seeds ALL auxiliary slots from
+      # `models.auxiliary` on every activation, so the merge rewrites this slot
+      # even when the running build's tree carries no approval block at all: a
+      # deploy of a tree that predates it re-seeds deepseek-flash over a
+      # hand-edited config.yaml and the guardian silently loses its 5xx-free
+      # provider. Keep the block, and keep the alignment check green (it
+      # asserts this pin by extracting the block, not by a stray provider
+      # mention elsewhere in the file).
       auxiliary = {
         free_only = true;
         openrouter_model = "nvidia/nemotron-3-ultra-550b-a55b:free";
+        # Kept as an explicit pin so the per-activation seed is visible and
+        # asserted, but on Fireworks: the later local move put every auxiliary
+        # slot on fireworks / deepseek-v4p1-flash (live config.yaml agrees),
+        # and xai-oauth is spending-limited (HTTP 402, 2026-12-24).
+        approval = {
+          provider = "fireworks";
+          model = "accounts/fireworks/models/deepseek-v4p1-flash";
+          reasoning_effort = "none";
+        };
       };
 
       agent = {

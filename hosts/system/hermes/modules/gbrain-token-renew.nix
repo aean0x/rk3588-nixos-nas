@@ -10,6 +10,10 @@
 # process start, so a rotation either one never sees leaves it on an
 # expired bearer. The client id and secret never go into /run/hermes.env.
 #
+# The restart is not free: it kills pid 1 and every kanban worker the
+# dispatcher is running under it. So it waits, bounded, for the jail to
+# have no run in flight (see restart_agent).
+#
 # Every switch rewrites that env file from /run/hermes.env, which has
 # no GBRAIN_TOKEN. hermes-pnp then copies ~/.gbrain/hermes-mcp.token
 # back when the line is missing. That file is the legacy bearer and
@@ -27,15 +31,70 @@ let
   envFile = "${agent.stateDir}/.hermes/.env";
   tokenUrl = "http://127.0.0.1:${toString config.services.hermesPnP.gbrain.port}/token";
   changedStamp = "/run/archimedes-gbrain-token.changed";
+  # The dispatcher's run ledger: a row with no ended_at is a worker a restart
+  # would kill. Same tree the jail sees at /data/.hermes/kanban.db.
+  kanbanDb = "${agent.stateDir}/.hermes/kanban.db";
   renew = pkgs.writers.writePython3 "archimedes-gbrain-token-renew" { } ''
     import json
     import os
     import re
+    import sqlite3
     import subprocess
+    import time
     import urllib.error
     import urllib.parse
     import urllib.request
     from pathlib import Path
+
+
+    # Bounded wait for a quiet jail before the restart. The bearer being
+    # replaced was minted at most one cadence (12 h) ago, and this unit's whole
+    # premise is that it stays valid until the next mint, so minutes of delay
+    # cost nothing; an unbounded wait could leave the env file and the running
+    # process disagreeing for good. TimeoutStartSec below covers max + mint.
+    QUIET_MAX_WAIT_S = int(os.environ.get("QUIET_MAX_WAIT_S") or "300")
+    QUIET_POLL_S = int(os.environ.get("QUIET_POLL_S") or "15")
+
+
+    def runs_in_flight(db):
+        """Kanban runs the dispatcher has not ended; 0 when the check cannot answer.
+
+        A restart kills pid 1, so every worker under it dies mid tool call --
+        measured once: task_runs 261 (t_56eb54f7) crashed 2 s after the
+        2026-10-30T11:36:58Z restart and only finished on the dispatcher's
+        retry. Fail open on any read error: this gate must never turn a token
+        renew into a no-op.
+        """
+        if not db.is_file():
+            return 0
+        try:
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        except sqlite3.Error:
+            return 0
+        try:
+            row = con.execute(
+                "select count(*) from task_runs where ended_at is null and status = 'running'"
+            ).fetchone()
+        except sqlite3.Error:
+            return 0
+        finally:
+            con.close()
+        return int(row[0] or 0)
+
+
+    def wait_for_quiet_jail():
+        db = Path(os.environ.get("KANBAN_DB") or "")
+        waited = 0
+        while True:
+            busy = runs_in_flight(db)
+            if busy == 0:
+                break
+            if waited >= QUIET_MAX_WAIT_S:
+                print("restart anyway", busy, "run(s) in flight after", waited, "s")
+                break
+            print("defer restart", busy, "run(s) in flight")
+            time.sleep(QUIET_POLL_S)
+            waited += QUIET_POLL_S
 
 
     def restart_consumers():
@@ -45,6 +104,7 @@ let
         # that snapshot, so a rotation it never sees leaves every WebUI turn
         # on the old bearer. `try-restart` leaves a deliberately stopped unit
         # stopped.
+        wait_for_quiet_jail()
         units = os.environ.get("RESTART_UNITS", "hermes-agent.service")
         for unit in units.split():
             done = subprocess.run(
@@ -154,6 +214,7 @@ in
           TOKEN_URL=${lib.escapeShellArg tokenUrl} \
           SKIP_RESTART=1 \
           CHANGED_STAMP=${lib.escapeShellArg changedStamp} \
+          KANBAN_DB=${lib.escapeShellArg kanbanDb} \
           ${renew}; then
         echo "archimedes-gbrain-token: mint failed; the timer will retry" >&2
       fi
@@ -166,7 +227,10 @@ in
       wants = [ "gbrain-mcp-http.service" ];
       serviceConfig = {
         Type = "oneshot";
-        TimeoutStartSec = 120;
+        # The mint's own 30 s request timeout plus the bounded quiet-wait
+        # (QUIET_MAX_WAIT_S = 300). A shorter start budget would make systemd
+        # kill the unit mid-wait and leave the timer's next fire to retry.
+        TimeoutStartSec = 420;
         LoadCredential = [
           "client_id:${config.sops.secrets.archimedes_gbrain_client_id.path}"
           "client_secret:${config.sops.secrets.archimedes_gbrain_client_secret.path}"
@@ -179,6 +243,7 @@ in
         # try-restart skips a unit that is inactive, and the script skips
         # one that does not exist (desktop mode has no WebUI unit).
         RESTART_UNITS = "hermes-agent.service hermes-webui.service";
+        KANBAN_DB = kanbanDb;
       };
       path = [ pkgs.systemd ];
       script = ''
