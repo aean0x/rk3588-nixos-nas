@@ -262,6 +262,10 @@ in
 
       web = {
         search_backend = "xai";
+        # The plugin default (grok-build-0.1) is a Grok-Build-internal id the
+        # public API no longer serves; every call 404s for this team since
+        # ~2026-12-04. Pin the current public model the docs use for web_search.
+        xai.model = "grok-4.7";
         # Extract is keyless: the firecrawl account is out of credits (402 on
         # every scrape) and its anonymous keyless endpoint answers 403. The
         # keyless rescue ring advances only on rate-limit-shaped errors, so a
