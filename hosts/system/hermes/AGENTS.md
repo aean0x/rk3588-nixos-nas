@@ -18,6 +18,7 @@ hosts/system/hermes/
 │   ├── policylayer.nix      # direct HTTP PolicyLayer registry
 │   ├── idealo.nix           # idealo price comparison (OAuth)
 │   ├── gbrain-maintenance.nix # daily sole-writer sync, extract, atom drain
+│   ├── gbrain-sources.nix   # /srv/gbrain layout + optional owner bootstrap token
 │   └── onedrive.nix
 ├── scripts/             # clean-hermes-state
 └── BOOTSTRAP.md
@@ -85,6 +86,37 @@ from `$HERMES_HOME/.env`).
 - **Never** shell `gbrain` from the agent jail while the serve is up (PGLite single-writer; the jail does not share the serve PID namespace). The host window is `gbrain-maintenance.service`.
 - Hygiene: MCP tools or Hermes cron **via MCP only**.
 - Protocol SoT: GBrain page `ops/gbrain-protocol`. Operator doc: hermes-pnp `docs/gbrain.md`.
+
+### Sources and layout
+
+| Path | Owner / mode | What |
+|------|--------------|------|
+| `/srv/gbrain` | hermes:hermes 0755 | Parent for source checkouts. tmpfiles in `modules/gbrain-sources.nix`. |
+| `/srv/gbrain/work` | hermes:hermes 0755 | `work` source checkout: git repo, origin `aean0x/gbrain-work`. Moved here from `/srv/gbrain-work` on 2026-12-10 (no compat symlink). |
+| `/srv/gbrain/.gbrain-owner-<sha256>.json` | hermes 0600 | gbrain's ownership reservation for the checkout, written beside it. **Never delete.** If gbrain cannot create it, page writes fail with `recovery_required` ("Cannot reserve the physical checkout privately"). |
+| `/home/hermes/brain` | hermes | `default` source (Archimedes' brain). |
+
+The source → directory mapping is DB state (`gbrain sources set-path <id> <path>`), not Nix. tmpfiles only recreates the directories on a fresh install; the checkout itself comes from `aean0x/gbrain-work`, and registering it needs `gbrain sources add` / `set-path` with the serve stopped. `gbrain-maintenance` syncs `default` by DB path, so it follows moves.
+
+### Clients
+
+OAuth clients are DB state (`gbrain auth register-client` / `gbrain auth revoke-client`), not Nix.
+
+| Client | Writes | Reads |
+|--------|--------|-------|
+| `archimedes` (Hermes agent) | `default` | — |
+| `charlie` (business-admin bot) | `work` | `work` only (federated read `work`) |
+
+**No Belpointe data.** Belpointe/Compass client material stays out of rocknas gbrain, `work` included. No secrets in `work` either.
+
+### Owner bootstrap token
+
+Without `GBRAIN_ADMIN_BOOTSTRAP_TOKEN`, `serve --http` generates a new admin token on every start and keeps it in memory only, so `gbrain mcp grant` against the running serve cannot authenticate, and client admin needs the serve stopped. The durable fix is a fixed token from sops:
+
+- sops key `gbrain_admin_bootstrap_token` → template `gbrainAdminEnv` (`/run/gbrain-admin.env`, root 0400, `GBRAIN_ADMIN_BOOTSTRAP_TOKEN=…`) → `EnvironmentFile=-…` on `gbrain-mcp-http` only (`modules/gbrain-sources.nix`). Not in `/run/hermes.env` or the agent env.
+- **Optional:** sops-nix fails the build on a declared-but-missing secret, so `secrets/sops.nix` declares the key (and the template) only when `secrets.yaml` has a top-level `gbrain_admin_bootstrap_token:` line. Until then the build is unchanged and the serve keeps its per-start token.
+- Token shape (gbrain refuses to start otherwise): ≥ 32 chars, `[A-Za-z0-9_-]+`. Generate: `head -c 32 /dev/urandom | base64 | tr -d "+/=" | head -c 48`.
+- Clients use `gbrain mcp admin … --admin-token-file <file>` or that env var. Never print it.
 
 ```
 Telegram / chat / webui → hermes-agent ── MCP HTTP ──► gbrain-mcp-http

@@ -9,6 +9,14 @@
 let
   wifiEnabled = settings.enableWifi or false;
 
+  # Optional secret: the GBrain owner bootstrap token. sops-nix fails the
+  # build when a declared secret is missing from the sops file, so declare it
+  # only once the key exists in secrets.yaml. Key names are plaintext in a
+  # sops file (only values are encrypted), so this needs no decryption.
+  hasGbrainAdminBootstrap = lib.any (
+    line: lib.hasPrefix "gbrain_admin_bootstrap_token:" line
+  ) (lib.splitString "\n" (builtins.readFile ./secrets.yaml));
+
   # Curated secrets for Hermes Agent.
   # Hermes reads these from $HERMES_HOME/.env at startup.
   # prettier-ignore
@@ -129,6 +137,11 @@ in
         archimedes_gbrain_client_id = { };
         archimedes_gbrain_client_secret = { };
       }
+      # GBrain owner bootstrap token → gbrain-mcp-http only
+      # (modules/gbrain-sources.nix). Optional; see hasGbrainAdminBootstrap.
+      (lib.mkIf hasGbrainAdminBootstrap {
+        gbrain_admin_bootstrap_token = { };
+      })
       (lib.mkIf (settings.enableRouter or false) {
         wifi_ap_password = { };
       })
@@ -159,6 +172,19 @@ in
           );
         };
       }
+      (lib.mkIf hasGbrainAdminBootstrap {
+        # Root-owned 0400: PID 1 reads EnvironmentFile before dropping to
+        # User=hermes, so the serve user never needs to read the file.
+        gbrainAdminEnv = {
+          owner = "root";
+          group = "root";
+          mode = "0400";
+          path = "/run/gbrain-admin.env";
+          content = "GBRAIN_ADMIN_BOOTSTRAP_TOKEN=${
+            config.sops.placeholder.gbrain_admin_bootstrap_token
+          }\n";
+        };
+      })
       (lib.mkIf wifiEnabled {
         wifiEnv = {
           owner = "root";

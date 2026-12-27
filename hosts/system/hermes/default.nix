@@ -29,6 +29,7 @@ in
     ./modules/webui-extensions.nix
     ./modules/gbrain-maintenance.nix
     ./modules/gbrain-token-renew.nix
+    ./modules/gbrain-sources.nix
   ];
 
   services.hermesPnP = {
