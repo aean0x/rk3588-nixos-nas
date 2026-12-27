@@ -76,11 +76,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1792749887,
-        "narHash": "sha256-6CKwvgS/DtyZlpsGyjuKb2F56UUaKuEYI1DKxKMNL9E=",
+        "lastModified": 1793337967,
+        "narHash": "sha256-dAm25gs9fvv2X0btBIrluNIjsP3k3yGJ1PjJWqrli6U=",
         "owner": "aean0x",
         "repo": "hermes-pnp",
-        "rev": "e4fce1da5c14be31c1c7dfc03d720fcf2ba99a57",
+        "rev": "d8de019c276e74b872eff6c4919d929ee356cfbb",
         "type": "github"
       },
       "original": {
