@@ -4,7 +4,7 @@
 # Caddy address, not Tailscale's node IP. Tailscaled owns tailscale0:443 for
 # tailscale serve, while Caddy binds only the LAN address and allows
 # 100.64.0.0/10 sources. LAN clients reach Caddy directly; tailnet clients
-# reach it over the advertised 192.168.1.0/24 subnet route. The address is
+# reach it over the advertised <lan-cidr> subnet route. The address is
 # private, so nothing is exposed to the WAN. AdGuard's internal rewrites
 # return the same LAN address for clients using it as their resolver.
 {

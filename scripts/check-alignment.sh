@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HERMES="$ROOT/hosts/system/hermes"
+HERMES="$ROOT/hosts/rocknas/hermes"
 CONSUMER="$HERMES/default.nix"
 RUNTIME="$HERMES/runtime.nix"
 COMPOSIO="$HERMES/modules/composio.nix"
@@ -47,8 +47,8 @@ else
   pass "workstation checkout/ssh gone"
 fi
 
-if [[ -e "$ROOT/hosts/system/services/hermes.nix" ]]; then
-  fail "hosts/system/services/hermes.nix leftover (consumer is hermes/default.nix)"
+if [[ -e "$ROOT/modules/services/hermes.nix" ]] || [[ -e "$ROOT/hosts/system/services/hermes.nix" ]]; then
+  fail "services/hermes.nix leftover (consumer is hosts/rocknas/hermes/default.nix)"
 else
   pass "no services/hermes.nix"
 fi
@@ -344,7 +344,7 @@ else
   pass "docs do not claim services/hermes.nix"
 fi
 
-if grep -q 'hosts/system/hermes' "$ROOT_AGENTS" || grep -q 'hermes/' "$ROOT_AGENTS"; then
+if grep -q 'hosts/rocknas/hermes' "$ROOT_AGENTS" || grep -q 'hermes/' "$ROOT_AGENTS"; then
   pass "root AGENTS.md points at hermes/ tree"
 else
   fail "root AGENTS.md missing hermes/ path"

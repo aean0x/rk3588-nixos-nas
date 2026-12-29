@@ -86,7 +86,7 @@ in
     };
   };
 
-  # One-shot boot fix for existing trees (Sara/user leftovers, Videos modes).
+  # One-shot boot fix for existing trees (legacy/user leftovers, Videos modes).
   systemd.services.files-media-sanitize-boot = {
     description = "Boot-time /media permission fixup";
     wantedBy = [ "multi-user.target" ];

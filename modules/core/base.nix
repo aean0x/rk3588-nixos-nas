@@ -1,4 +1,4 @@
-# Main system configuration for ROCK5 ITX
+# Shared base NixOS configuration across hosts
 {
   config,
   lib,
@@ -8,15 +8,6 @@
 }:
 
 {
-  imports = [
-    ./packages.nix
-    ./partitions.nix
-    ./services.nix
-    ./services/attic.nix
-    ./containers.nix
-    ./tasks.nix
-  ];
-
   # ===================
   # Networking
   # ===================
@@ -73,31 +64,6 @@
   systemd.services.avahi-daemon.serviceConfig.ExecStartPre =
     "+${pkgs.coreutils}/bin/rm -f /run/avahi-daemon/pid";
 
-  # Enable Bluetooth (required for Matter commissioning)
-  hardware.bluetooth.enable = true;
-  hardware.bluetooth.powerOnBoot = true;
-
-  # ===================
-  # Boot configuration (Rock5 ITX specific)
-  # ===================
-  boot.loader = {
-    systemd-boot = {
-      enable = true;
-      extraFiles.${config.hardware.deviceTree.name} =
-        "${config.hardware.deviceTree.package}/${config.hardware.deviceTree.name}";
-      extraInstallCommands = ''
-        mkdir -p /boot/dtb/base
-        cp -r ${config.hardware.deviceTree.package}/rockchip/* /boot/dtb/base/
-        sync
-      '';
-    };
-    efi = {
-      canTouchEfiVariables = true;
-      efiSysMountPoint = "/boot/efi";
-    };
-    timeout = 3;
-  };
-
   # Prevent "Too many open files" errors with inotify-based file watchers
   boot.kernel.sysctl = {
     "fs.inotify.max_user_watches" = 524288;
@@ -105,44 +71,10 @@
   };
 
   # ===================
-  # User
+  # Nix & System
   # ===================
-  users.groups.media = { };
+  nix.settings.trusted-users = [ "@wheel" ];
 
-  users.users.${settings.adminUser} = {
-    isNormalUser = true;
-    hashedPasswordFile = config.sops.secrets.user_hashedPassword.path;
-    description = settings.description;
-    extraGroups = [
-      "wheel"
-      "video"
-      "media"
-    ];
-    openssh.authorizedKeys.keys = settings.sshPubKeys;
-  };
-
-  security.sudo.wheelNeedsPassword = false;
-
-  # ===================
-  # Logging & Misc
-  # ===================
-  nix.settings = {
-    trusted-users = [ "@wheel" ];
-    # cache.nixos.org is appended by the NixOS nix module; do not repeat it.
-    # Pull local derivations (patched omp, CUDA llama-cpp) from loopback Attic.
-    substituters = [ "http://127.0.0.1:8080/rocknas" ];
-    trusted-public-keys = [
-      "rocknas:LWLWLwtHBoupdv5fLLDYxtsFlw2C3M+C8+iJRwq+GJE="
-    ];
-  };
-
-  # ===================
-  # System
-  # ===================
   time.timeZone = settings.timeZone;
   system.stateVersion = settings.stateVersion;
-
-  # Site git author (settings.nix). hermes-pnp adds credential.helper.
-  # ISO sets programs.git.enable = false.
-  programs.git = settings.programs.git or { };
 }

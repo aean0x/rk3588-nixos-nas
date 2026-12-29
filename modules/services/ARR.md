@@ -69,7 +69,7 @@ Same as Sonarr but root folder `/media/Videos/library/movies` and category `rada
 
 | File | Role |
 |------|------|
-| `hosts/system/services/arr-suite.nix` | Nixarr Sonarr + Radarr, library binds, root-folder oneshot |
-| `hosts/system/containers/rdtclient.nix` | RDT-Client OCI container, TorBox bootstrap, Caddy `rdt.*` |
+| `modules/services/arr-suite.nix` | Nixarr Sonarr + Radarr, library binds, root-folder oneshot |
+| `modules/containers/rdtclient.nix` | RDT-Client OCI container, TorBox bootstrap, Caddy `rdt.*` |
 
 Flake input: `nixarr` → `github:nix-media-server/nixarr`.

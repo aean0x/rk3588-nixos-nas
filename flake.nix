@@ -7,6 +7,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-25.11";
+    flake-parts = {
+      url = "github:hercules-ci/flake-parts";
+      inputs.nixpkgs-lib.follows = "nixpkgs";
+    };
     # gbrain 0.60 refuses Bun < 1.4. The locked nixpkgs bun is 1.3.13.
     nixpkgs-bun.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
     # aarch64 pumpkin. The root pin's drv crashes rustc in pumpkin-data
@@ -35,112 +39,9 @@
     };
   };
 
-  outputs = {
-    self,
-    nixpkgs,
-    nixpkgs-stable,
-    nixpkgs-bun,
-    sops-nix,
-    nixarr,
-    ...
-  } @ inputs: let
-    settings = import ./settings.nix;
-    system = settings.targetSystem;
-    # Workstation vs on-device. Used so the live system can stay qemu-native
-    # aarch64 for userspace while the kernel still comes from pkgsCross.
-    evalHost = builtins.currentSystem or settings.hostSystem;
-
-    overlays = [
-      (final: prev: {
-        stable = import nixpkgs-stable {
-          inherit system;
-          config.allowUnfree = true;
-        };
-        # Upstream bun cannot exec here (NixOS stub-ld). Take Bun 1.4 from
-        # nixpkgs-bun so the hermes toolbox, which is ahead of ~/.bun/bin
-        # on PATH, can start gbrain.
-        bun = (import nixpkgs-bun {
-          system = prev.stdenv.hostPlatform.system;
-          config.allowUnfree = true;
-        }).bun;
-        # ncdu 2.x is Zig. zig 0.16 translate-c emits x86_64 objects and
-        # links them as aarch64 ("incompatible with elf64-littleaarch64").
-        # 1.x is C and cross-compiles.
-        ncdu = prev.ncdu_1;
-      })
-    ];
-
-    # Shared modules for installer images (ISO + netboot)
-    installerModules = [
-      ./hardware-configuration.nix
-      ./hosts/iso/default.nix
-      {
-        nixpkgs.crossSystem.system = settings.targetSystem;
-        nixpkgs.localSystem.system = settings.hostSystem;
-      }
-    ];
-  in {
-    nixosConfigurations.${settings.hostName} = nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs = {inherit inputs settings evalHost;};
-      modules = [
-        {
-          nixpkgs.overlays = overlays;
-          # Userspace is native aarch64 (qemu-user/binfmt on the workstation).
-          # PR #86 set crossSystem here and broke gh/haskell/dotnet/zig/bun.
-          # Kernel is still CROSS_COMPILE via pkgsCross in hardware-configuration.nix.
-        }
-        sops-nix.nixosModules.sops
-        nixarr.nixosModules.default
-        ./hardware-configuration.nix
-        ./hosts/system/default.nix
-        ./secrets/sops.nix
-        ./scripts/scripts.nix
-      ];
+  outputs =
+    inputs@{ flake-parts, ... }:
+    flake-parts.lib.mkFlake { inherit inputs; } {
+      imports = [ ./flake ];
     };
-
-    nixosConfigurations."${settings.hostName}-ISO" = nixpkgs.lib.nixosSystem {
-      system = settings.targetSystem;
-      specialArgs = {inherit inputs settings evalHost;};
-      modules =
-        [
-          "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
-          (
-            {config, ...}: {
-              isoImage = {
-                volumeID = builtins.substring 0 32 "${settings.hostName}_${config.system.nixos.label}";
-                makeEfiBootable = true;
-                makeBiosBootable = false;
-              };
-            }
-          )
-        ]
-        ++ installerModules;
-    };
-
-    nixosConfigurations."${settings.hostName}-netboot" = nixpkgs.lib.nixosSystem {
-      system = settings.targetSystem;
-      specialArgs = {inherit inputs settings evalHost;};
-      modules =
-        [
-          "${nixpkgs}/nixos/modules/installer/netboot/netboot-minimal.nix"
-        ]
-        ++ installerModules;
-    };
-
-    packages.${settings.hostSystem} = {
-      iso = self.nixosConfigurations."${settings.hostName}-ISO".config.system.build.isoImage;
-      netboot = let
-        cfg = self.nixosConfigurations."${settings.hostName}-netboot".config.system.build;
-        ipxeArm64 = nixpkgs.legacyPackages.${settings.hostSystem}.pkgsCross.aarch64-multiplatform.ipxe;
-      in
-        nixpkgs.legacyPackages.${settings.hostSystem}.runCommand "netboot-${settings.hostName}" {} ''
-          mkdir -p $out
-          ln -s ${cfg.kernel}/Image $out/Image
-          ln -s ${cfg.netbootRamdisk}/initrd $out/initrd
-          cp ${cfg.netbootIpxeScript}/netboot.ipxe $out/netboot.ipxe
-          cp ${ipxeArm64}/snp.efi $out/snp.efi
-        '';
-    };
-  };
 }

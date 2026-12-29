@@ -3,7 +3,7 @@
 # Toolbox lives in hermes-pnp; this host only asserts it is wired.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-H="$ROOT/hosts/system/hermes"
+H="$ROOT/hosts/rocknas/hermes"
 CONSUMER="$H/default.nix"
 FAIL=0
 pass() { echo "PASS: $1"; }

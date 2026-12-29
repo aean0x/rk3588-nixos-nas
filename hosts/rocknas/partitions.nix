@@ -33,8 +33,8 @@
   # Btrfs RAID pool mount
   # First boot: create filesystem, then rebuild:
   #   sudo mkfs.btrfs -d raid1 -m raid1 -L media \
-  #     /dev/disk/by-id/ata-TOSHIBA_HDWR440UZSVB_52D0A01PF11J \
-  #     /dev/disk/by-id/ata-HUH721212ALE601_8DJYESAH
+  #     /dev/disk/by-id/ata-<DISK_1> \
+  #     /dev/disk/by-id/ata-<DISK_2>
   fileSystems."/media" = {
     device = "/dev/disk/by-label/media";
     fsType = "btrfs";

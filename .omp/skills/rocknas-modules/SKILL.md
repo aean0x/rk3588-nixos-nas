@@ -23,31 +23,31 @@ Docker containers that need sops use a oneshot before the container:
 2. Write `/run/<name>.env` mode `600` or `640`.
 3. Point the container at `environmentFiles = [ "/run/<name>.env" ]`.
 
-Hermes is the exception. `hermes-agent-setup` plus activation write `/run/hermes.env`. Which keys must stay out of that file is `hosts/system/hermes/AGENTS.md`. The inventory is local skill `rocknas-site`.
+Hermes is the exception. `hermes-agent-setup` plus activation write `/run/hermes.env`. Which keys must stay out of that file is `hosts/rocknas/hermes/AGENTS.md`. The inventory is local skill `rocknas-site`.
 
 ## Enable a native service
 
-1. Uncomment the import in `hosts/system/services.nix`.
+1. Uncomment the import in `hosts/rocknas/services.nix`.
 2. Confirm the module's `config.sops.secrets.*` keys exist.
 3. Commit, push, `./deploy remote-test`.
 
 ## Add a Docker container
 
-1. New module in `hosts/system/containers/`.
+1. New module in `modules/containers/`.
 2. Declare `virtualisation.oci-containers.containers.<name>`.
 3. Open firewall ports in that same module.
-4. Import the module from `containers.nix`.
+4. Import the module from `hosts/rocknas/containers.nix`.
 
 `containerNames`, `uniqueImages`, the exec wrapper, and the Sunday `refresh-containers` timer pick the container up. Do not add those by hand.
 
-`containers.nix` is only the engine, the prune, and that timer. Container bodies stay in their modules.
+`modules/containers/engine.nix` is only the engine, the prune, and that timer. Container bodies stay in their modules, and each host chooses its set in `hosts/<host>/containers.nix`.
 
 ## Add a native service module
 
-1. New file in `hosts/system/services/`.
+1. New file in `modules/services/`.
 2. Use `services.<name>.enable`.
 3. Read sops paths via `config.sops.secrets.*`.
-4. Import it from `hosts/system/services.nix`.
+4. Import it from `hosts/rocknas/services.nix`.
 
 ## Do not
 

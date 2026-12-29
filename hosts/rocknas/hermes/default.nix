@@ -164,7 +164,7 @@ in
       # down here as well: at --memory=1g two workers alone reached the cgroup
       # ceiling with swap disabled, and the memcg then throttles TCP socket
       # buffers, so every MCP client at once (gbrain, banksync,
-      # composio, robinhood, policylayer) missed its 30 s keepalive deadline.
+      # composio, policylayer) missed its 30 s keepalive deadline.
       # The jail cap is 2g in runtime.nix (2026-09-20), and the cron side keeps
       # one agent in the 06:00-07:00 window
       # (skill feng-scheduled-ops -> references/cron-job-catalog.md).
@@ -211,16 +211,7 @@ in
       # names, the reply-anchor fallback, and per-topic skill binding. The thread
       # ids are Telegram-side state; if the pair is ever re-created the ids
       # change and this block must follow.
-      platforms.telegram.extra.dm_topics = [
-        {
-          chat_id = 7565307130;
-          topics = [
-            { name = "Updates"; thread_id = 8417; }
-            { name = "Feeds"; thread_id = 8408; }
-            { name = "Alerts"; thread_id = 8410; }
-          ];
-        }
-      ];
+      platforms.telegram.extra.dm_topics = settings.telegramDmTopics or [ ];
 
       # Home Assistant gateway platform. HASS_TOKEN (sops hermesEnv) is what turns
       # the adapter on, and its event filter is closed by default: with no
@@ -234,8 +225,8 @@ in
       # or emptiness: sensor.energy_meter_power 27834/day,
       # sensor.solar_battery_battery_power 957/day, media_player 526/day (mostly
       # living_room_tv flapping while unavailable), cover 9.9/day (two hand-moved
-      # shutters, nothing consumes the position), todo.shopping_list 0 (empty; the
-      # household shops on Trello). No climate, alarm_control_panel or lock entity
+      # shutters, nothing consumes the position), todo.shopping_list 0 (empty).
+      # No climate, alarm_control_panel or lock entity
       # exists here at all, so the docs' starter set is empty for this house.
       # Each delivered event costs a full agent turn plus a Home Assistant
       # persistent notification, so the surface stays at event-shaped state and
