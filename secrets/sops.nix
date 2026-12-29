@@ -136,6 +136,11 @@ in
         # Bearer for POST /wake/nix-pc. LoadCredential on nix-pc-wol.
         # Not in hermesEnv.
         wol_wake_token = { };
+        # RS256 JWT signing key for atticd (base64 PKCS1 PEM). Read by
+        # services/atticd via the atticdEnv template, not by Hermes.
+        atticd_jwt_secret_base64 = {
+          mode = "0400";
+        };
       }
       (lib.mkIf (settings.enableRouter or false) {
         wifi_ap_password = { };
@@ -165,6 +170,13 @@ in
               "API_SERVER_PORT=8642"
             ]
           );
+        };
+        atticdEnv = {
+          owner = "root";
+          group = "root";
+          mode = "0400";
+          path = "/run/atticd.env";
+          content = "ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=${config.sops.placeholder.atticd_jwt_secret_base64}";
         };
       }
       (lib.mkIf wifiEnabled {

@@ -280,9 +280,11 @@ in
 
       # Upstream fallback. PnP would seed models.default (flash) here
       # with the router off; last writer wins (do not mkDefault).
+      # Moved off xai-oauth / grok-4.6 on 2026-12-25: xAI answers HTTP 402
+      # (personal-team spending limit), so the fallback could not fire.
       fallback_model = {
-        provider = "xai-oauth";
-        model = "grok-4.6";
+        provider = "fireworks";
+        model = "accounts/fireworks/models/deepseek-v4p1-flash-1214";
       };
 
       # Auxiliary falls back to OpenRouter when Fireworks is down. Schema
@@ -346,7 +348,7 @@ in
   services.caddy.proxyServices."hermes.${settings.domain}" = webuiPort;
   services.caddy.proxyServices."browser.${settings.domain}" = 4848;
   services.caddy.proxyServices."${apiServerHost}" = apiServerPort;
-  # Intentionally omitted:
+  # Intentionally omitted (Cloudflare Tunnel module is disabled):
   #   services.cloudflareTunnel.proxyServices."${apiServerHost}" = …;
-  services.cloudflareTunnel.proxyServices."${webuiHost}" = webuiPort;
+  #   services.cloudflareTunnel.proxyServices."${webuiHost}" = webuiPort;
 }

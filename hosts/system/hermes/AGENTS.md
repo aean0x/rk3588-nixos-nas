@@ -2,7 +2,7 @@
 
 `default.nix` is the hermes-pnp consumer: `services.hermesPnP`, official `services.hermes-agent` settings, and the public edge. RAM caps, `hermes-admin`, and the quiet-hour RSS reclaim live in `runtime.nix`.
 
-First boot: **BOOTSTRAP.md**. GBrain operator scripts live in flake input **hermes-pnp** (`./deploy gbrain-setup` / `validate-gbrain`).
+Site numbers and day-2 commands (model pins, RAM table, secret inventory, bootstrap, GBrain window, browser gate) are the local skill `rocknas-site`. Human first-boot list: `BOOTSTRAP.md`. Deploy commands: skill `rocknas-deploy`.
 
 ## Layout
 
@@ -25,49 +25,37 @@ hosts/system/hermes/
 
 Site git author is `settings.programs.git` (wired in `hosts/system/default.nix`). The github.com PAT helper is hermes-pnp.
 
-## Runtime
+## Runtime shape
 
-- Official `hermes-agent` container (`ubuntu:24.04`, host net). State `/var/lib/hermes` (`/data` in the jail). Default workspace is the stateDir root (`/data`) so WebUI and gateway cwd see the whole tree (`home/`, `skills/`, `plugins/`, `workspace/`). OneDrive still copies into `workspace/onedrive`.
-- `hermes-agent-reclaim.timer` (05:30 local): RSS-gated restart of `hermes-agent` when `state/gateway.heartbeat` reports ≥ 600 MiB. Skips if the heartbeat is missing or older than 600 s. `HERMES_AGENT_RECLAIM_DRY_RUN=1` reports the decision without restarting.
-- `gbrain-maintenance.timer` (04:15 local): stop `gbrain-mcp-http`, then as the sole PGLite writer run `gbrain sync --source default`, `gbrain extract --stale`, and `gbrain dream --phase extract_atoms --drain --window 120`. Restart the serve on the way out. `Persistent = false` (a missed window must not take the brain MCP down mid-morning). Drain exit 3 means the backlog remains; the next window continues.
-- WebUI + browser: hermes-pnp OCI jails (`/var/lib/hermes-oci/<name>`).
-- Admin: `hermes-admin` via `/run/hermes-admin` (`admin.enable`) — status / restart / reset-failed / read-only `stats` of allowlisted units. Not sudo, not docker.sock.
-- Models: `hermesPnP.modelPicker.enable = false`. Primary is `models.default` (`fireworks` / `accounts/fireworks/models/deepseek-v4p1-flash`) — session, cron, and delegation. Official `settings.fallback_model` is `xai-oauth` / `grok-4.6`. Auxiliary is flash; `free_only = true` plus `:free` OpenRouter SKU so background tasks never fall onto a paid lane. Do not set `model.context_length` (stamps every model); grok cliff is `compression.threshold_tokens = 200000` (also holds flash at 200k). Do not pin `agent.max_turns`. Do not set `hermesPnP.desktop.enable` while the agent jail is on — official `hermes serve` / `backend.mode` is native-only and conflicts with the jail.
+- Official `hermes-agent` container (`ubuntu:24.04`, host net). State `/var/lib/hermes` (`/data` in the jail). Default workspace is the stateDir root (`/data`) so WebUI and gateway cwd see `home/`, `skills/`, `plugins/`, and `workspace/`. OneDrive still copies into `workspace/onedrive`.
+- WebUI and browser are hermes-pnp OCI jails (`/var/lib/hermes-oci/<name>`).
+- Admin is `hermes-admin` on `/run/hermes-admin` (`admin.enable`): status, restart, reset-failed, read-only `stats` of allowlisted units. Not sudo. Not `docker.sock`.
+- Model policy is `default.nix`. `modelPicker.enable = false`, so session, cron, and delegation follow `models.default`. Do not set `model.context_length` (it stamps every model). The grok cliff is `compression.threshold_tokens`, not a ratio. Do not pin `agent.max_turns`. Do not set `hermesPnP.desktop.enable` while the agent jail is on.
+- Do not add a host `hermes-serve` unit. Container-mode `hermes` docker-routes, and official `backend.mode` is blocked while the jail is on.
 - No declarative SOUL.md.
-- WebUI: `https://archimedes.<domain>/` — Caddy LAN + Cloudflare Tunnel. Bind `127.0.0.1:8787`. Never open :8787 on WAN. TTS: ElevenLabs. Search: `web.search_backend=xai`.
-- LAN alias: `https://hermes.<domain>/` — Caddy LAN/Tailscale → the same WebUI (`:8787`). No Cloudflare tunnel. The messaging gateway is `hermes-agent` (`hermes gateway run` in the jail: Telegram, cron, `api_server` `:8642`).
-- API server edge: `https://hermes-api.<domain>/` — Caddy LAN/Tailscale → loopback `api_server` `:8642`. No Cloudflare tunnel. Auth: `Authorization: Bearer $API_SERVER_KEY`. Keep `API_SERVER_HOST=127.0.0.1` (Caddy is the only edge).
-- Browser: Brave, CDP `:9222`, gate Caddy `browser.<domain>` → `:4848` (LAN/Tailscale only, no Cloudflare tunnel). `browser-lease` plugin serialises sessions onto one tab set; `--js-flags=--max-old-space-size=192` caps each renderer.
-- OneDrive: `onedrive-sync.timer` (rclone copy into workspace, not a FUSE mount).
-- mcp-proxy: enable in `default.nix`; backends in `modules/composio.nix`, `banksync.nix`, `open-banking.nix`, `openaccountants.nix`.
-- BankSync: mcp-proxy injects `X-API-Key` from sops; Hermes calls `http://127.0.0.1:3140/banksync`.
-- OpenAccountants: mcp-proxy `/openaccountants` (no auth, neutral UA). PolicyLayer registry is a direct HTTP MCP (`api.policylayer.com`, no proxy).
-- open-banking.io: `obi-mcp-http` on `:3141` (LoadCredential → SDK in-process; no `OBI_*` env, no bundle file) → mcp-proxy `/open-banking-io`. Sidecar uses nixpkgs CPython (`uvx --python`; uv-managed CPython hits NixOS musl stub-ld) and `ExecPaths` on the state dir (`ProtectSystem=strict` otherwise noexec, cryptography `.so` cannot mmap).
+- Edges are Caddy `proxyServices` on the consumer. The WebUI hostname is the only Hermes name on the Cloudflare tunnel. API (`:8642`) and the browser gate (`:4848`) are LAN/Tailscale only. The gateway (Telegram, cron, `api_server`) is the `hermes-agent` jail.
+- mcp-proxy is enabled in `default.nix`. Backends live in `modules/`. BankSync injects `X-API-Key` and is not in the hermes env. open-banking.io is `obi-mcp-http` with LoadCredential (no `OBI_*` in the hermes env) in front of mcp-proxy. PolicyLayer is direct HTTP, no proxy. OpenAccountants is mcp-proxy with no auth.
+- The obi sidecar uses nixpkgs CPython (`uvx --python`). A uv-managed CPython hits the NixOS musl stub-ld. `ExecPaths` covers the state dir. `ProtectSystem=strict` would otherwise noexec the tree, and the cryptography `.so` cannot mmap.
 
-## Resource limits (8 GiB — Hermes is tertiary)
+## Resource limits
 
-Prefer killing Hermes over DNS or Home Assistant.
+Hermes is tertiary to AdGuard and HA. Prefer killing Hermes over DNS or Home Assistant. Current numbers are skill `rocknas-site` and `runtime.nix`.
 
-| Surface | Cap | Where |
-|---------|-----|--------|
-| hermes-agent container | 2 GiB / 1 CPU / OOM +500 | `runtime.nix` |
-| hermes-webui container | 3 GiB / 2 CPU / OOM +500 | `runtime.nix` |
-| hermes-browser container | 1 GiB / 2 CPU / OOM +500 | `runtime.nix` |
-| gbrain-mcp-http | 512 MiB / OOM +400 | `runtime.nix` |
-| obi-mcp-http | 512 MiB / OOM +400 | `modules/open-banking.nix` |
-| AdGuard / HA | OOM −500 | their modules |
-| minecraft (Paper + Geyser) | 3 GiB RAM + 2 GiB swap / OOM +100 | `services/minecraft.nix` |
-| Host swap | 8 GiB | `partitions.nix` |
+Agent RAM is `services.hermes-agent.container.extraOptions`. Do not `mkForce` that list to set RAM. WebUI and browser use `container.memory` / `memorySwap` / `cpus` / `oomScoreAdj`.
 
-Heavy Nix eval/build → workstation (`./deploy remote-*`), not on-box Hermes.
+`--memory-swap` equal to `--memory` becomes a zero swap request. The systemd cgroup v2 driver skips a zero write and leaves swap unlimited. The declared swap total is memory + 32 MiB. Move both together. Do not add `MemoryHigh` on the jail. Do not set browser `shmSize` (`--disable-dev-shm-usage` already puts shm on `/tmp`).
+
+`hermes-agent-reclaim.timer` restarts the jail in the quiet hour when the gateway heartbeat RSS crosses its threshold. `Persistent = false`. A missed window must not restart the jail mid-morning.
+
+Host swap is `partitions.nix`. Pumpkin's RAM cap is `services/pumpkin.nix`. Heavy Nix eval and build stay on the workstation.
 
 ## Nix vs Hermes custody
 
 | Nix owns | Hermes owns |
-|----------|-------------|
+|---|---|
 | Module enablement, ports, Caddy/tunnel, secrets wiring | SOUL / persona, USER.md, MEMORY.md body |
-| Model routing, compression.threshold_tokens | Brain pages, thin MEMORY working notes |
-| MCP declarations, extraDependencyGroups | Day-to-day put_page / query |
+| Model routing, `compression.threshold_tokens` | Brain pages, thin MEMORY working notes |
+| MCP declarations, `extraDependencyGroups` | Day-to-day `put_page` / `query` |
 | Plugin code in hermes-pnp | Cron prompts, gbrain CLI version |
 | Toolbox PATH, browser CDP | Cookies, OAuth tokens, ad-hoc apt/pip |
 
@@ -75,16 +63,14 @@ Do not bake operational content into the flake. Do not put environment policy on
 
 ## GBrain
 
-`hermesPnP.gbrain.enable` starts `gbrain-mcp-http` (`gbrain serve --http :3131`),
-sets the MCP URL + `Authorization: Bearer ${GBRAIN_TOKEN}` (env-ref, expanded
-from `$HERMES_HOME/.env`).
+`hermesPnP.gbrain.enable` starts `gbrain-mcp-http` (`gbrain serve --http` on `:3131`) and sets the MCP URL plus `Authorization: Bearer ${GBRAIN_TOKEN}` (env-ref, expanded from `$HERMES_HOME/.env`).
 
-- CLI: bun-global under hermes HOME, install spec `github:garrytan/gbrain#latest-stable` (`./deploy gbrain-setup`). Host Bun is nixpkgs: the upstream bun binary cannot exec on NixOS (stub-ld). The locked nixpkgs bun is 1.3.13, below the 0.60 floor, so `flake.nix` overlays `pkgs.bun` from `nixpkgs-bun`.
-- `gbrain-maintenance.timer` (04:15 local) is the auto-upgrade and the sole-writer maintenance. It stops the serve, runs `gbrain upgrade --no-autopilot-install`, then sync, extract, and the atom drain, then starts the serve. Do not set `self_upgrade.mode=auto` and do not `gbrain autopilot --install`: on PGLite that daemon holds the lock all day and the serve cannot start.
-- Embeddings: `gbrain.embeddingModel` = `openrouter:voyageai/voyage-4` @ 1024 (`GBRAIN_EMBEDDING_*` on the unit). OpenRouter key via `/run/hermes.env`. The shipped price table keys `voyage:voyage-4`, not the OpenRouter slug, so `pricing.overrides` has `openrouter:voyageai/voyage-4` at $0.06/1M (`gbrain pricing set`). 0.60 loads that map in the atom drain. Upstream alias: https://github.com/garrytan/gbrain/pull/7262. Re-pointing vectors is `gbrain migrate embeddings` with serve stopped, then the Nix pin — never the pin first.
-- **Never** shell `gbrain` from the agent jail while the serve is up (PGLite single-writer; the jail does not share the serve PID namespace). The host window is `gbrain-maintenance.service`.
-- Hygiene: MCP tools or Hermes cron **via MCP only**.
-- Protocol SoT: GBrain page `ops/gbrain-protocol`. Operator doc: hermes-pnp `docs/gbrain.md`.
+- CLI is bun-global under the hermes HOME. Host Bun is nixpkgs. The upstream bun binary cannot exec on NixOS (stub-ld). The locked nixpkgs bun is below the gbrain floor, so `flake.nix` overlays `pkgs.bun` from `nixpkgs-bun`.
+- `gbrain-maintenance.timer` is the auto-upgrade and the sole PGLite writer. It stops the serve, runs the window, and starts the serve. The window releases a pre-activation claim (classic mode only), then walks `sources list` and gives every registered source its own `sync --no-pull` and `dream --source <id>`; the default source gets the full cycle that stamps `last_full_cycle_at`, a named non-default source gets only the deterministic freshness phases. Without coverage of every source, the untouched one keeps its old stamp and `sync_freshness` fails at 72 h. Sync never pulls: each checkout is the only writer on this host, and the private `gbrain-work` remote rejects this unit's credential, so a pull only marks the run partial without moving the anchor. Remote changes come from an explicit `gbrain sources refresh`. `Persistent = false`. Do not set `self_upgrade.mode=auto`. Do not `gbrain autopilot --install`. On PGLite that daemon holds the lock all day and the serve cannot start.
+- The embedding pin is `gbrain.embeddingModel` / `embeddingDimensions` on the unit. Re-pointing vectors is `gbrain migrate embeddings` with the serve stopped, then the Nix pin. Never the pin first.
+- Never shell `gbrain` from the agent jail while the serve is up. PGLite has one writer. The jail does not share the serve PID namespace. The host window is `gbrain-maintenance.service`.
+- Hygiene is MCP only, or Hermes cron via MCP.
+- Protocol source of truth: GBrain page `ops/gbrain-protocol`. Operator doc: hermes-pnp `docs/gbrain.md`.
 
 ```
 Telegram / chat / webui → hermes-agent ── MCP HTTP ──► gbrain-mcp-http
@@ -92,45 +78,21 @@ Telegram / chat / webui → hermes-agent ── MCP HTTP ──► gbrain-mcp-ht
                               retrieval-reflex + memory-flush
 ```
 
-## Secrets
+## Secrets wiring
 
-| Env / file | Sops | Purpose |
-|------------|------|---------|
-| `MCP_PROXY_TOKEN` | not sops | mcp-proxy client token (`/var/lib/mcp-proxy/client.env`) merged into `$HERMES_HOME/.env` by hermes-pnp. Do not add to `hermesEnv` — rebuilds would desync it from `client.token`. |
-| file | `composio_api_key` | mcp-proxy Bearer |
-| file | `banksync_api_key` | mcp-proxy `X-API-Key` (not in hermes env) |
-| file | `obi_api_key` / `obi_private_key` / `obi_base_url` | `obi-mcp-http` LoadCredential (not in hermes env) |
-| `OPENROUTER_API_KEY` | `openrouter_api_key` | GBrain embeddings (`openrouter:voyageai/voyage-4`) + aux fallback |
-| `ZEROENTROPY_API_KEY` | `zeroentropy_api_key` | leftover; brain migrated off zembed-1 2026-09-16. Drop after a verified query. |
-| `GBRAIN_TOKEN` | not sops | Live bearer in `$HERMES_HOME/.env`. `archimedes-gbrain-token.timer` mints it every 12h from the Archimedes client below and restarts `hermes-agent` only when it changes. Do not add the bearer to `hermesEnv`. |
-| file | `archimedes_gbrain_client_id` / `archimedes_gbrain_client_secret` | OAuth client for that mint. `LoadCredential` on the timer. Not in `/run/hermes.env`. |
-| `HERMES_DASHBOARD_SESSION_TOKEN` | `hermes_dashboard_session_token` | Unused while the agent jail is on (Desktop / `hermes serve` is native-only). Still landed in `/run/hermes.env`. |
-| `API_SERVER_KEY` | `hermes_api_server_key` | Loopback `api_server` on `:8642`. WebUI health probe (`HERMES_WEBUI_GATEWAY_BASE_URL`); Tailscale/LAN edge `https://hermes-api.<domain>/` (Bearer). Without the key the dashboard falls back to stale `gateway_state.json`. |
-| `FIRECRAWL_API_KEY` | `firecrawl_api_key` | web_extract |
-| `BRAVE_API_KEY` | `brave_search_api_key` | Web search |
-| `XAI_API_KEY` | `xai_api_key` | Fallback (OAuth is primary) |
-| `TELEGRAM_*` | telegram | Gateway |
+Classes only. The key inventory is skill `rocknas-site`.
 
-`cd secrets && ./decrypt` → edit → `./encrypt` → `./deploy remote-test`.
-
-## Talk to the agent
-
-Drive these via `./deploy` — do not wait for the human.
-
-| Method | Command |
-|--------|---------|
-| CLI | `./deploy hermes chat` / `doctor` / `mcp list` |
-| GBrain | `./deploy validate-gbrain` / `gbrain-setup` |
-| WebUI | `https://archimedes.<domain>/` |
-| API | `curl -H "Authorization: Bearer $API_SERVER_KEY" https://hermes-api.<domain>/v1/...` |
-| Logs | `./deploy journal hermes-agent` |
-| Soft reset | `./deploy clean-hermes-state` |
+- `hermesEnv` in `secrets/sops.nix` renders `/run/hermes.env`.
+- `MCP_PROXY_TOKEN` is not sops. hermes-pnp merges `/var/lib/mcp-proxy/client.env` into `$HERMES_HOME/.env`. Do not add it to `hermesEnv`. A rebuild would desync it from `client.token`.
+- Banking keys stay off `hermesEnv`. BankSync is mcp-proxy. open-banking.io is LoadCredential on `obi-mcp-http`.
+- `GBRAIN_TOKEN` is not sops. Do not add the bearer to `hermesEnv`.
+- `API_SERVER_KEY` is in `hermesEnv` for the loopback `api_server`. The consumer does not redeclare `API_SERVER_*`.
 
 ## Gotchas
 
-- Container is `--network=host` — no docker `-p`.
+- The container is `--network=host`. There is no docker `-p`.
 - `messaging` and `firecrawl` must be in `extraDependencyGroups`.
-- `HASS_*` for Home Assistant tools (not `HA_*`).
-- Do not raise Hermes/browser caps without revisiting HA/AdGuard headroom.
-- No Nix one-shots for retired files — `./deploy` SSH once.
-- Activation deep-merges `settings` into `config.yaml` and never deletes: a key an older seed wrote survives every later deploy (retired model ids keep their `compression.model_thresholds` entry). Prune such keys once with `scripts/oneshot/prune-hermes-config-keys.sh`.
+- Home Assistant tools read `HASS_*`, not `HA_*`.
+- Do not raise Hermes or browser caps without revisiting HA and AdGuard headroom.
+- No Nix one-shots for retired files.
+- Activation deep-merges `settings` into `config.yaml` and never deletes. A retired model id keeps its `compression.model_thresholds` entry. Prune those keys once with `scripts/oneshot/prune-hermes-config-keys.sh`.

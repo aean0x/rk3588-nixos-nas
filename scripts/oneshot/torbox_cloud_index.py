@@ -422,12 +422,15 @@ def link_files(args, row, torrent, entry):
         basename = os.path.basename(str(name).replace("\\", "/"))
         if any(phrase and phrase in cf.normalize(basename) for phrase in excludes):
             return False, f"pack file matches exclusion: {basename[:60]}"
-    first = planned[0][0]
-    relative = mount_relpath(args.mount, directory, first)
-    if relative is not None:
-        languages = cf.audio_languages(os.path.join(args.mount, relative))
-        if languages and not (languages & {"eng", "en", "und"}):
-            return False, f"audio is {','.join(sorted(languages))}, not English"
+    languages = set()
+    for name, *_rest in planned[:3]:
+        relative = mount_relpath(args.mount, directory, name)
+        if relative is not None:
+            languages |= cf.audio_languages(os.path.join(args.mount, relative))
+        if languages & {"eng", "en"}:
+            break
+    if languages and not (languages & {"eng", "en"}):
+        return False, f"audio is {','.join(sorted(languages))}, not English-tagged"
     submitted = [str(torrent.get("id"))]
     created = []
     missing = 0
@@ -440,14 +443,30 @@ def link_files(args, row, torrent, entry):
             args.tree, folder, season, episode, suffix, extension
         )
         attempted += 1
-        if os.path.islink(destination) or os.path.exists(destination):
-            passed += 1
-            continue
         relative = mount_relpath(args.mount, directory, name, listings)
         if relative is None:
             if index is None:
                 index = dir_path_index(args.mount, directory)
             relative = index.get(os.path.basename(str(name).replace("\\", "/")).casefold())
+        expected_target = f"{CONTAINER_MOUNT}/{relative}" if relative else None
+        if os.path.islink(destination):
+            existing_target = os.readlink(destination)
+            if expected_target and existing_target == expected_target:
+                passed += 1
+                continue
+            for created_path in created:
+                try:
+                    os.unlink(created_path)
+                except OSError:
+                    pass
+            return False, f"pack overlaps existing links from another source: {os.path.basename(destination)}"
+        if os.path.exists(destination):
+            for created_path in created:
+                try:
+                    os.unlink(created_path)
+                except OSError:
+                    pass
+            return False, f"pack overlaps existing regular file: {os.path.basename(destination)}"
         if relative is None:
             missing += 1
             cf.log_line(

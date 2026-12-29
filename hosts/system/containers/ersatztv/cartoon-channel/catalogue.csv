@@ -1,7 +1,7 @@
 show,year,origin,category,dopamine,maturity,format_min,role,wildcard,anime,query,exclude,scope,notes
 Adventure Time,2010,Cartoon Network,EngagingSerial,4,PG,12,R-CC-HV,N,N,Adventure Time,pora|przygod|dvo|dubbing|russian|polish|german|italian|spanish|french|rus|ita|esp|fra|ger,,
 Aqua Teen Hunger Force,2000,Adult Swim,Filler,4,TV-MA,12,R-AS,N,N,Aqua Teen Hunger Force,,,
-Cowboy Bebop,2001,Adult Swim,CasualSerial,3,FamilyNight,24,R-AS,N,Y,Cowboy Bebop,live action|netflix|knockin,,FAMILY-QUEUE-1
+Cowboy Bebop,2001,Adult Swim,CasualSerial,3,FamilyNight,24,R-AS,N,Y,Cowboy Bebop,live action|netflix|knockin|english hindi,,FAMILY-QUEUE-1
 Outlaw Star,2001,Toonami; Adult Swim,CasualSerial,3,FamilyNight,24,R-AS,Y,Y,Outlaw Star dub,,,fan service; ep 23 was skipped on Toonami
 Rick and Morty,2013,Adult Swim,EngagingSerial,4,TV-MA,22,R-AS,N,N,Rick and Morty,,,
 Robot Chicken,2005,Adult Swim,Filler,4,TV-MA,12,R-AS,N,N,Robot Chicken,,,
@@ -49,6 +49,7 @@ Sonic the Hedgehog (SatAM),1993,ABC,CasualSerial,2,G,22,R-SERIOUS,Y,N,Sonic the 
 Sonic X,2003,Fox Box,Filler,4,G,22,R-SERIOUS,N,Y,Sonic X,,,
 Spider-Man: The Animated Series,1994,Fox Kids,CasualSerial,2,PG,22,R-SERIOUS,N,N,Spider Man The Animated Series 1994,spectacular|unlimited|ultimate,,
 Star Wars: Clone Wars (2003),2003,Cartoon Network,EngagingSerial,5,PG,22,R-SERIOUS,N,N,Star Wars Clone Wars 2003,2008|the clone wars,,3-15 min chapters; schedule only as merged 22-min files
+Star Wars: The Clone Wars,2008,Cartoon Network,CasualSerial,5,PG,22,TCW,N,N,Star Wars The Clone Wars 2008,2003|clone wars 2003,,
 Static Shock,2000,Kids' WB,Filler,3,PG,22,R-SERIOUS,N,N,Static Shock,,,
 Superman: The Animated Series,1996,Kids' WB,Filler,2,PG,22,R-SERIOUS,N,N,Superman The Animated Series,,,
 Teen Titans,2003,Cartoon Network; Kids' WB,CasualSerial,4,PG,22,TT,N,N,Teen Titans 2003,go,,
@@ -162,7 +163,7 @@ Ghost in the Shell: Stand Alone Complex,2002,Adult Swim,EngagingSerial,4,TV-MA,2
 Sealab 2021,2000,Adult Swim,Filler,4,TV-14,12,R-AS,N,N,Sealab 2021,,,
 Space Ghost Coast to Coast,1994,Adult Swim,Filler,3,TV-14,11,R-AS,N,N,Space Ghost Coast to Coast,,,
 Metalocalypse,2006,Adult Swim,Filler,4,TV-MA,11,R-AS,N,N,Metalocalypse,,,
-The Angry Beavers,1997,Nickelodeon,Filler,2,TV-Y7,11,R-AB,N,N,Angry Beavers,,,
+The Angry Beavers,1997,Nickelodeon,Filler,2,TV-Y7,11,R-CC,N,N,Angry Beavers,,,
 The Ren & Stimpy Show,1991,Nickelodeon,Filler,2,TV-Y7,11,R-CC,N,N,Ren and Stimpy,adult party cartoon,,
 "What's New, Scooby-Doo?",2002,Kids' WB,Filler,2,TV-Y7,22,R-CC,N,N,What's New Scooby Doo,mystery incorporated|be cool|guess who,,
 Lilo & Stitch: The Series,2003,Disney,Filler,2,TV-Y7,22,R-CC,N,N,Lilo and Stitch,movie|leroy|stitch!,,

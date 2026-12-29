@@ -21,7 +21,6 @@ in
 {
   # LAN via Caddy; public via Cloudflare Tunnel (CGNAT — not orange-cloud DDNS).
   services.caddy.proxyServices."homeassistant.${settings.domain}" = haPort;
-  services.cloudflareTunnel.proxyServices."homeassistant.${settings.domain}" = haPort;
 
   virtualisation.oci-containers.containers = {
     # ===================

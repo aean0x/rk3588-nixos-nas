@@ -34,6 +34,9 @@ let
       hostRewrite = lib.optionalString (upstreamHost != null) ''
         header_up Host ${upstreamHost}
       '';
+      stripPrefix = lib.optionalString (cfg.proxyStripPrefix ? ${host}) ''
+        uri strip_prefix ${cfg.proxyStripPrefix.${host}}
+      '';
       guard = lib.optionalString (!isExt) ''
         @denied_${builtins.replaceStrings [ "." ] [ "_" ] host} not remote_ip ${
           if (settings.enableRouter or false) then "192.168.2.0/24" else homeLan
@@ -44,6 +47,7 @@ let
     ''
       @${builtins.replaceStrings [ "." ] [ "_" ] host} host ${host}
       handle @${builtins.replaceStrings [ "." ] [ "_" ] host} {
+        ${stripPrefix}
         ${guard}
         reverse_proxy 127.0.0.1:${toString port} {
           ${hostRewrite}
@@ -55,6 +59,33 @@ let
     '';
 
   allHandles = lib.concatStringsSep "\n" (lib.mapAttrsToList mkHandle cfg.proxyServices);
+
+  mkPlainHttpSite = listen: spec:
+    let
+      listenHost = lib.head (lib.splitString ":" listen);
+      guard = ''
+        @denied not remote_ip ${
+          if (settings.enableRouter or false) then "192.168.2.0/24" else homeLan
+        } 127.0.0.1 100.64.0.0/10
+        respond @denied 403
+      '';
+      stripPrefix = lib.optionalString (spec.stripPrefix != "") ''
+        uri strip_prefix ${spec.stripPrefix}
+      '';
+    in
+    ''
+      http://${listen} {
+        bind ${listenHost}
+        ${stripPrefix}
+        ${guard}
+        reverse_proxy 127.0.0.1:${toString spec.upstream} {
+          header_up X-Forwarded-For {remote_host}
+          header_up X-Forwarded-Proto {scheme}
+        }
+      }
+    '';
+
+  plainHttpSites = lib.concatStringsSep "\n" (lib.mapAttrsToList mkPlainHttpSite cfg.plainHttpProxies);
 
 in
 {
@@ -74,6 +105,46 @@ in
       description = "Hostnames accessible from WAN. All others return 403 to non-LAN clients.";
       type = lib.types.listOf lib.types.str;
       default = [ ];
+    };
+
+    plainHttpProxies = lib.mkOption {
+      description = ''
+        Plain HTTP reverse proxy sites, keyed by listen address:port. Each maps
+        to a loopback upstream. Optional stripPrefix removes a legacy path prefix.
+      '';
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            upstream = lib.mkOption {
+              type = lib.types.int;
+              description = "Loopback upstream port.";
+            };
+            stripPrefix = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Optional path prefix to strip before proxying.";
+            };
+          };
+        }
+      );
+      default = { };
+      example = {
+        "192.168.1.200:8409" = {
+          upstream = 8410;
+          stripPrefix = "/iptv";
+        };
+      };
+    };
+
+    proxyStripPrefix = lib.mkOption {
+      description = ''
+        Optional path prefix to strip before proxying, per hostname.
+      '';
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        "tv.example.io" = "/iptv";
+      };
     };
 
     proxyUpstreamHost = lib.mkOption {
@@ -118,6 +189,8 @@ in
             respond 404
           }
         }
+
+        ${plainHttpSites}
       '';
 
       # Root domain + HA subdomain are externally accessible.

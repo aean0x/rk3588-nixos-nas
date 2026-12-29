@@ -156,12 +156,14 @@ if grep -qE '^[[:space:]]*max_turns[[:space:]]*=' "$CONSUMER"; then
 else
   pass "no consumer max_turns"
 fi
-if grep -q 'fallback_model' "$CONSUMER" \
-  && grep -q 'xai-oauth' "$CONSUMER" \
-  && grep -q 'grok-4.6' "$CONSUMER"; then
-  pass "fallback_model is grok-4.6"
+# Extract the fallback_model block itself: provider/model strings elsewhere
+# in the consumer (comments, approval pin) must not satisfy this check.
+FALLBACK_BLOCK=$(sed -n '/^[[:space:]]*fallback_model = {/,/^[[:space:]]*};/p' "$CONSUMER")
+if printf '%s\n' "$FALLBACK_BLOCK" | grep -qE '^[[:space:]]*provider[[:space:]]*=[[:space:]]*"fireworks";' \
+  && printf '%s\n' "$FALLBACK_BLOCK" | grep -q 'accounts/fireworks/models/deepseek-v4p1-flash-1214'; then
+  pass "fallback_model is fireworks / deepseek-v4p1-flash-1214"
 else
-  fail "consumer must set official fallback_model to xai-oauth / grok-4.6"
+  fail "consumer must set official fallback_model to fireworks / accounts/fireworks/models/deepseek-v4p1-flash-1214"
 fi
 if grep -qE 'model\.default = "high"' "$CONSUMER"; then
   fail "model.default = \"high\" is picker-only; with modelPicker off session is models.default"

@@ -43,6 +43,9 @@
   # The Tailscale serve listeners in services/tailscale.nix must use this port.
   gbrainPublicUrl = "https://rocknas.tail43e0ee.ts.net:8443";
 
+  # Tailscale HTTPS endpoint of the private Attic binary cache (services/attic.nix).
+  atticPublicUrl = "https://rocknas.tail43e0ee.ts.net:8445";
+
   # Repository (format: "owner/repo")
   repoUrl = "aean0x/rock-5-nas";
 

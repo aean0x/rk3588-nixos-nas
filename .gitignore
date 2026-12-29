@@ -6,6 +6,7 @@ bsp
 
 # Secrets management
 /secrets/key.txt
+/secrets/key-pq.txt
 /secrets/secrets.yaml.work
 /secrets/secrets.yaml.dec
 /secrets/secrets.yaml.unencrypted

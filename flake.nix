@@ -23,7 +23,7 @@
     # `requires_hermes` floor silently drops out of the tool surface. Main
     # also moves the sealed venv's dependency set under us. Bump the tag
     # deliberately.
-    hermes-agent.url = "github:NousResearch/hermes-agent/v2026.9.24";
+    hermes-agent.url = "github:NousResearch/hermes-agent";
     hermes-webui.url = "github:nesquena/hermes-webui";
     # Media stack: Sonarr/Radarr (+ optional others) with declarative settings-sync
     nixarr.url = "github:nix-media-server/nixarr";

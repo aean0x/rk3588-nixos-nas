@@ -8,7 +8,8 @@ Drop **general-purpose, one-time, or rarely re-run** scripts here for archival a
 
 Examples:
 
-- `ersatztv-seed-music.sh` — seed MTV flood channels in ErsatzTV SQLite.
+- `cartoon_fetch.py` — catalogue-driven TorBox fetch helper; folder naming is
+  shared with the `cartoon-channel` scheduler.
 - `prune-hermes-config-keys.sh` — delete dead leaf keys (e.g. a retired
   model id's `compression.model_thresholds` entry) from the live
   `config.yaml`. Activation only deep-merges, so a key an older seed wrote

@@ -12,6 +12,7 @@
     ./packages.nix
     ./partitions.nix
     ./services.nix
+    ./services/attic.nix
     ./containers.nix
     ./tasks.nix
   ];
@@ -127,10 +128,11 @@
   # ===================
   nix.settings = {
     trusted-users = [ "@wheel" ];
-    # Official Hydra cache only. Garnix (cache.garnix.io) shut down 2026-07-15.
-    substituters = [ "https://cache.nixos.org/" ];
+    # cache.nixos.org is appended by the NixOS nix module; do not repeat it.
+    # Pull local derivations (patched omp, CUDA llama-cpp) from loopback Attic.
+    substituters = [ "http://127.0.0.1:8080/rocknas" ];
     trusted-public-keys = [
-      "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
+      "rocknas:LWLWLwtHBoupdv5fLLDYxtsFlw2C3M+C8+iJRwq+GJE="
     ];
   };
 

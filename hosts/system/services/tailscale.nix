@@ -1,11 +1,12 @@
 # Tailscale VPN (native NixOS)
 #
-# Public DNS for *.${settings.domain} is the Cloudflare tunnel CNAME, so a phone on the
-# tailnet using public resolvers never reaches Caddy. Publish a wildcard
-# grey-cloud A record at the node's Tailscale IPv4 instead —
-# unroutable off-net, Caddy already allows 100.64.0.0/10. Exact records
-# (tunnel CNAMEs like archimedes./homeassistant.) keep DNS priority, so the
-# wildcard only catches undeclared hosts → tailnet-only reachability.
+# Public wildcard *.${settings.domain} is a grey-cloud A record to the LAN
+# Caddy address, not Tailscale's node IP. Tailscaled owns tailscale0:443 for
+# tailscale serve, while Caddy binds only the LAN address and allows
+# 100.64.0.0/10 sources. LAN clients reach Caddy directly; tailnet clients
+# reach it over the advertised 192.168.1.0/24 subnet route. The address is
+# private, so nothing is exposed to the WAN. AdGuard's internal rewrites
+# return the same LAN address for clients using it as their resolver.
 {
   config,
   lib,
@@ -15,6 +16,7 @@
 }:
 let
   wildcardHost = "*.${settings.domain}";
+  caddyIP = settings.network.address;
   browserHost = "browser.${settings.domain}";
   lanRoute =
     let
@@ -181,12 +183,8 @@ in
   ];
 
   systemd.services.tailscale-wildcard-dns = {
-    description = "Cloudflare grey-cloud A record ${wildcardHost} → Tailscale IPv4";
-    after = [
-      "tailscaled.service"
-      "network-online.target"
-    ];
-    wants = [ "tailscaled.service" ];
+    description = "Cloudflare grey-cloud A record ${wildcardHost} → LAN Caddy ${caddyIP}";
+    after = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       Type = "oneshot";
@@ -194,22 +192,11 @@ in
     path = [
       pkgs.curl
       pkgs.jq
-      pkgs.tailscale
     ];
     script = ''
       set -euo pipefail
+      IP=${caddyIP}
       TOKEN=$(cat ${config.sops.secrets.cloudflare_dns_api_token.path})
-      for _ in $(seq 1 30); do
-        IP=$(tailscale ip -4 2>/dev/null || true)
-        if [ -n "$IP" ]; then
-          break
-        fi
-        sleep 2
-      done
-      if [ -z "''${IP:-}" ]; then
-        echo "tailscale IPv4 not ready" >&2
-        exit 1
-      fi
       ZONE_JSON=$(curl -sS -H "Authorization: Bearer $TOKEN" \
         "https://api.cloudflare.com/client/v4/zones?name=${settings.domain}")
       ZONE_ID=$(echo "$ZONE_JSON" | jq -r '.result[0].id // empty')

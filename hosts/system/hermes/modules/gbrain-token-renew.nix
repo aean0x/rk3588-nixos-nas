@@ -57,7 +57,7 @@ let
 
 
     def runs_in_flight(db):
-        """Kanban runs the dispatcher has not ended; 0 when the check cannot answer.
+        """Kanban runs the dispatcher has not ended; 0 when unavailable.
 
         A restart kills pid 1, so every worker under it dies mid tool call --
         measured once: task_runs 261 (t_56eb54f7) crashed 2 s after the
@@ -73,7 +73,8 @@ let
             return 0
         try:
             row = con.execute(
-                "select count(*) from task_runs where ended_at is null and status = 'running'"
+                "select count(*) from task_runs "
+                "where ended_at is null and status = 'running'"
             ).fetchone()
         except sqlite3.Error:
             return 0
@@ -90,7 +91,10 @@ let
             if busy == 0:
                 break
             if waited >= QUIET_MAX_WAIT_S:
-                print("restart anyway", busy, "run(s) in flight after", waited, "s")
+                print(
+                    "restart anyway", busy,
+                    "run(s) in flight after", waited, "s",
+                )
                 break
             print("defer restart", busy, "run(s) in flight")
             time.sleep(QUIET_POLL_S)

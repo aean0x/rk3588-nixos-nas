@@ -1,0 +1,400 @@
+{
+  "version": 1,
+  "timezone": "Europe/Berlin",
+  "horizon_days": 7,
+  "target_slot_ms": 1800000,
+  "min_slot_ms": 480000,
+  "min_wbrb_ms": 30000,
+  "bumper_min_ms": 3000,
+  "bumper_max_ms": 30000,
+  "holiday_movies": {
+    "christmas": [
+      {
+        "title": "The Polar Express",
+        "path": "/media/torbox/The Polar Express (2004) [1080p] [YTS.AG]/The.Polar.Express.2004.1080p.BluRay.x264-[YTS.AG].mp4"
+      },
+      {
+        "title": "I Want a Dog for Christmas, Charlie Brown",
+        "path": "/media/torbox/I Want A Dog For Christmas Charlie Brown (2003) [1080p] [WEBRip] [YTS.MX]/I.Want.A.Dog.For.Christmas.Charlie.Brown.2003.1080p.WEBRip.x264.AAC-[YTS.MX].mp4"
+      },
+      {
+        "title": "Home Alone",
+        "path": "/media/torbox/Home Alone (1990) [1080p]/Home.Alone.1990.1080p.BluRay.x264.YIFY.mp4"
+      }
+    ],
+    "halloween": [
+      {
+        "title": "Hocus Pocus",
+        "path": "/media/torbox/Hocus Pocus 1993.MULTi.2160p HDR Disney WEBRip DTS-HD MA 5.1.(En.Hindi.Fr.Sp.Pt).HEVC-DDR[EtHD]/Hocus Pocus 1993.MULTi.2160p HDR Disney WEBRip DTS-HD MA 5.1.(En.Hindi.Fr.Sp.Pt).HEVC-DDR[EtHD].mkv"
+      },
+      {
+        "title": "The Halloween Tree",
+        "path": "/media/torbox/The.Halloween.Tree.1993.DVDRip.x264-HANDJOB[rarbg]/The.Halloween.Tree.1993.DVDRip.x264-HANDJOB.mkv"
+      }
+    ],
+    "easter": [
+      {
+        "title": "It's the Easter Beagle, Charlie Brown",
+        "path": "/media/torbox/www.UIndex.org    -    Its the Easter Beagle Charlie Brown 1974 NORDiC ENG 1080p ATV WEB-DL H 265-NORViNE/Its the Easter Beagle Charlie Brown 1974 NORDiC ENG 1080p ATV WEB-DL H 265-NORViNE.mkv"
+      },
+      {
+        "title": "Teen Titans Go! - Teen Titans and the Easter Factory",
+        "path": "/media/torbox/Teen Titans Go! S09E08 Teen Titans and the Easter Factory 1080p AMZN WEB-DL DDP2 0 H 264-NTb[EZTVx.to]/Teen Titans Go! S09E08 Teen Titans and the Easter Factory 1080p AMZN WEB-DL DDP2 0 H 264-NTb[EZTVx.to].mkv"
+      }
+    ]
+  },
+  "schedule_reject_patterns": [
+    "new[_ -]?episode",
+    "new[_ -]?ep",
+    "new[_ -]?series",
+    "(?<![a-z0-9])premiere(?![a-z0-9])",
+    "(?<![a-z0-9])tonight(?![a-z0-9])",
+    "this[_ -]?week",
+    "next[_ -]?week",
+    "(?<![a-z0-9])weeknight(?![a-z0-9])",
+    "monday|tuesday|wednesday|thursday|friday|saturday|sunday",
+    "(?<![a-z0-9])schedule(?![a-z0-9])",
+    "(?<![a-z0-9])timeslot(?![a-z0-9])",
+    "_at_[0-9]",
+    "[0-9](am|pm)",
+    "january|february|march|april|may|june|july|august|september|october|november|december",
+    "(?<![a-z0-9])date(?![a-z0-9])",
+    "(?<![a-z0-9])countdown(?![a-z0-9])",
+    "days[_ -]?until",
+    "(?<![a-z0-9])marathon(?![a-z0-9])",
+    "(?<![a-z0-9])daily(?![a-z0-9])"
+  ],
+  "seasonal_reject_tokens": [
+    "holiday",
+    "christmas",
+    "halloween",
+    "easter",
+    "summer",
+    "new"
+  ],
+  "toonami_fallback_order": [
+    "Dragon Ball Z",
+    "Naruto",
+    "Yu Yu Hakusho",
+    "Yu-Gi-Oh!",
+    "IGPX",
+    "Shaman King",
+    "Rave Master",
+    "Medabots",
+    "Bobobo-bo Bo-bobo",
+    "Zatch Bell!"
+  ],
+  "show_aliases": {
+    "Dragon Ball Z": {
+      "aliases": ["DBZ", "Dragon Ball Z"],
+      "reject": ["kai", "super", "gt"]
+    },
+    "Naruto": {
+      "aliases": ["Naruto", "Naturo"],
+      "reject": ["shippuden", "boruto"]
+    },
+    "One Piece": {
+      "aliases": ["One Piece"],
+      "reject": ["live action", "netflix"]
+    },
+    "Yu Yu Hakusho": {
+      "aliases": ["Yu Yu Hakusho"],
+      "reject": ["live action"]
+    },
+    "Astro Boy (2003)": {
+      "aliases": ["Astro Boy"],
+      "reject": ["1963", "1980", "2009"]
+    },
+    "Mobile Suit Gundam Wing": {
+      "aliases": ["Gundam Wing"],
+      "reject": ["endless waltz"]
+    },
+    "IGPX": {
+      "aliases": ["IGPX"],
+      "reject": []
+    },
+    "Cowboy Bebop": {
+      "aliases": ["Cowboy Bebop"],
+      "reject": ["live action", "netflix"]
+    },
+    "Trigun": {
+      "aliases": ["Trigun"],
+      "reject": ["stampede", "badlands"]
+    },
+    "Outlaw Star": {
+      "aliases": ["Outlaw Star"],
+      "reject": []
+    },
+    "The Big O": {
+      "aliases": ["Big O"],
+      "reject": []
+    },
+    "Inuyasha": {
+      "aliases": ["Inuyasha"],
+      "reject": ["final act"]
+    },
+    "Ghost in the Shell: Stand Alone Complex": {
+      "aliases": ["GITS SAC"],
+      "reject": ["2nd gig", "arise"]
+    },
+    "Aqua Teen Hunger Force": {
+      "aliases": ["Aqua Teen", "ATHF"],
+      "reject": []
+    },
+    "Sealab 2021": {
+      "aliases": ["Sealab"],
+      "reject": []
+    },
+    "Space Ghost Coast to Coast": {
+      "aliases": ["Space Ghost"],
+      "reject": ["marathon"]
+    },
+    "Metalocalypse": {
+      "aliases": ["Metalocalypse"],
+      "reject": []
+    },
+    "Futurama": {
+      "aliases": ["Futurama"],
+      "reject": []
+    },
+    "King of the Hill": {
+      "aliases": ["KOTH", "King of the Hill"],
+      "reject": []
+    },
+    "Samurai Champloo": {
+      "aliases": ["Samurai Champloo"],
+      "reject": []
+    },
+    "Rick and Morty": {
+      "aliases": ["Rick and Morty"],
+      "reject": []
+    },
+    "Shin Chan": {
+      "aliases": ["Shin Chan"],
+      "reject": ["new"]
+    },
+    "Smiling Friends": {
+      "aliases": ["Smiling Friends"],
+      "reject": []
+    },
+    "South Park": {
+      "aliases": ["South Park"],
+      "reject": []
+    },
+    "The Venture Bros.": {
+      "aliases": ["Venture Bros"],
+      "reject": ["sundays"]
+    },
+    "Robot Chicken": {
+      "aliases": ["Robot Chicken"],
+      "reject": ["holiday"]
+    },
+    "Tim and Eric Awesome Show, Great Job!": {
+      "aliases": ["Tim and Eric"],
+      "reject": ["tour", "season"]
+    },
+    "Fullmetal Alchemist": {
+      "aliases": [],
+      "reject": ["brotherhood", "fmab", "fma brotherhood"]
+    }
+  },
+  "days": {
+    "mon": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "14:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "14:30", "end": "17:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "17:00", "end": "17:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Foster's Home for Imaginary Friends"}]},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans"}]},
+      {"start": "18:00", "end": "18:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Goof Troop"}]},
+      {"start": "18:30", "end": "19:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans Go!"}]},
+      {"start": "19:00", "end": "19:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Ed, Edd n Eddy"}]},
+      {"start": "19:30", "end": "20:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Pokemon"}]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Futurama"},
+        {"show": "Rick and Morty"},
+        {"show": "South Park"},
+        {"show": "King of the Hill"},
+        {"pool": "R-AS"},
+        {"pool": "R-AS"},
+        {"show": "Sealab 2021"},
+        {"show": "Smiling Friends"}
+      ]}
+    ],
+    "tue": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "14:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "14:30", "end": "17:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "17:00", "end": "17:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Foster's Home for Imaginary Friends"}]},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans"}]},
+      {"start": "18:00", "end": "18:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Goof Troop"}]},
+      {"start": "18:30", "end": "19:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans Go!"}]},
+      {"start": "19:00", "end": "19:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Ed, Edd n Eddy"}]},
+      {"start": "19:30", "end": "20:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Pokemon"}]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Futurama"},
+        {"show": "Rick and Morty"},
+        {"show": "South Park"},
+        {"show": "King of the Hill"},
+        {"show": "Ghost in the Shell: Stand Alone Complex"},
+        {"show": "Trigun"},
+        {"show": "Space Ghost Coast to Coast"},
+        {"show": "Smiling Friends"}
+      ]}
+    ],
+    "wed": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "14:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "14:30", "end": "17:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "17:00", "end": "17:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Foster's Home for Imaginary Friends"}]},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Star Wars: The Clone Wars"}]},
+      {"start": "18:00", "end": "18:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Goof Troop"}]},
+      {"start": "18:30", "end": "19:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans Go!"}]},
+      {"start": "19:00", "end": "19:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Ed, Edd n Eddy"}]},
+      {"start": "19:30", "end": "20:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Pokemon"}]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Futurama"},
+        {"show": "Rick and Morty"},
+        {"show": "South Park"},
+        {"show": "King of the Hill"},
+        {"pool": "R-AS"},
+        {"pool": "R-AS"},
+        {"pool": "R-AS"},
+        {"show": "Smiling Friends"}
+      ]}
+    ],
+    "thu": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "14:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "14:30", "end": "17:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "17:00", "end": "17:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Foster's Home for Imaginary Friends"}]},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Star Wars: The Clone Wars"}]},
+      {"start": "18:00", "end": "18:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Goof Troop"}]},
+      {"start": "18:30", "end": "19:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans Go!"}]},
+      {"start": "19:00", "end": "19:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Ed, Edd n Eddy"}]},
+      {"start": "19:30", "end": "20:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Pokemon"}]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Futurama"},
+        {"show": "Rick and Morty"},
+        {"show": "South Park"},
+        {"show": "King of the Hill"},
+        {"show": "Smiling Friends"},
+        {"show": "Outlaw Star"},
+        {"show": "Fullmetal Alchemist"},
+        {"show": "Sealab 2021"}
+      ]}
+    ],
+    "fri": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "14:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "14:30", "end": "17:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "17:00", "end": "17:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Foster's Home for Imaginary Friends"}]},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans"}]},
+      {"start": "18:00", "end": "20:00", "category": "Toonami", "slots": [
+        {"show": "Rave Master", "fallback_show": "Shaman King"},
+        {"show": "Yu-Gi-Oh!", "fallback_show": "Yu Yu Hakusho"},
+        {"show": "One Piece", "fallback_show": "Yu Yu Hakusho"},
+        {"show": "Bobobo-bo Bo-bobo", "fallback_show": "Zatch Bell!"}
+      ]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Inuyasha"},
+        {"show": "Rick and Morty"},
+        {"show": "Futurama"},
+        {"show": "Samurai Champloo"},
+        {"show": "Shin Chan"},
+        {"show": "King of the Hill"},
+        {"show": "Aqua Teen Hunger Force"},
+        {"show": "Smiling Friends"}
+      ]}
+    ],
+    "sat": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "11:30", "category": "CN", "fill_pool": "R-SERIOUS"},
+      {"start": "11:30", "end": "16:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "16:00", "end": "16:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans Go!"}]},
+      {"start": "16:30", "end": "17:30", "category": "CN", "fill_pool": "R-CC-HV"},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "18:00", "end": "20:00", "category": "Toonami", "slots": [
+        {"show": "IGPX", "fallback_show": "Medabots"},
+        {"show": "Yu Yu Hakusho", "fallback_show": "Shaman King"},
+        {"show": "Dragon Ball Z", "fallback_show": "Naruto"},
+        {"show": "Zatch Bell!", "fallback_show": "Bobobo-bo Bo-bobo"}
+      ]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Cowboy Bebop"},
+        {"show": "Rick and Morty"},
+        {"show": "South Park"},
+        {"show": "Space Ghost Coast to Coast"},
+        {"show": "Sealab 2021"},
+        {"pool": "R-AS"},
+        {"show": "Aqua Teen Hunger Force"},
+        {"show": "Smiling Friends"}
+      ]}
+    ],
+    "sun": [
+      {"start": "00:00", "end": "06:30", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "06:30", "end": "08:00", "category": "CN", "fallback_pool": "R-BOOM-HV", "slots": [
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Lupin the 3rd (Part II)"},
+        {"show": "Dragon Ball"}
+      ]},
+      {"start": "08:00", "end": "09:00", "category": "CN", "fill_pool": "R-BOOM"},
+      {"start": "09:00", "end": "11:30", "category": "CN", "fill_pool": "R-SERIOUS"},
+      {"start": "11:30", "end": "16:00", "category": "CN", "fill_pool": "R-CC"},
+      {"start": "16:00", "end": "16:30", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Teen Titans Go!"}]},
+      {"start": "16:30", "end": "17:30", "category": "CN", "fill_pool": "R-CC-HV"},
+      {"start": "17:30", "end": "18:00", "category": "CN", "fallback_pool": "R-CC", "slots": [{"show": "Code Lyoko"}]},
+      {"start": "18:00", "end": "20:00", "category": "Toonami", "slots": [
+        {"show": "Medabots", "fallback_show": "Rave Master"},
+        {"show": "Shaman King", "fallback_show": "Yu-Gi-Oh!"},
+        {"show": "Naruto", "fallback_show": "Dragon Ball Z"},
+        {"show": "Bobobo-bo Bo-bobo", "fallback_show": "Zatch Bell!"}
+      ]},
+      {"start": "20:00", "end": "24:00", "category": "Adult Swim", "fallback_pool": "R-AS", "slots": [
+        {"show": "Trigun"},
+        {"show": "Samurai Champloo"},
+        {"pool": "R-AS"},
+        {"show": "Shin Chan"},
+        {"show": "Rick and Morty"},
+        {"show": "South Park"},
+        {"show": "Aqua Teen Hunger Force"},
+        {"show": "Smiling Friends"}
+      ]}
+    ]
+  }
+}

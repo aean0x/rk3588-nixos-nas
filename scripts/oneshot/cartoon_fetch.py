@@ -111,9 +111,13 @@ ALL_TITLES = set()
 FOREIGN_TOKENS = {
     "ita", "italian", "french", "vf", "vostfr", "german", "ger", "deutsch",
     "spanish", "latino", "castellano", "rus", "russian", "portuguese",
-    "polish", "hindi",
+    "polish", "hindi", "ukr", "ukrainian", "cze", "czech",
 }
 ENGLISH_TOKENS = {"eng", "english", "dual", "multi"}
+FOREIGN_GROUP_RE = re.compile(
+    r"(?i)(retro[._ -]?trio|dubbing|lektor|dublowanie|teamhd|tsundere|t3kashi|"
+    r"\badn\b|\brus\b|\bukr\b|\bcz\b|\bpl\b)"
+)
 
 YT_FORMAT = (
     "bv*[vcodec^=avc1][height<=1080]+ba[acodec^=mp4a]"
@@ -181,6 +185,7 @@ def normalize(text):
     stripped = "".join(
         char for char in lowered if not unicodedata.combining(char)
     )
+    stripped = stripped.replace("'", "").replace("’", "")
     return NORMALIZE_RE.sub(" ", stripped).strip()
 
 
@@ -317,6 +322,15 @@ def candidate_score(row, cand):
     score = 0.0
     if cand["cached"]:
         score += 100
+    # English audio is the channel's first requirement. Explicit English
+    # release labels rank ahead of untagged or foreign dub packs; the codec
+    # gate still verifies the real stream tags before linking.
+    if tokens & {"eng", "english"}:
+        score += 25
+    if tokens & (FOREIGN_TOKENS - ENGLISH_TOKENS):
+        score -= 20
+    if FOREIGN_GROUP_RE.search(cand["raw_title"]):
+        score -= 60
     if "complete" in tokens or has_season_range(title):
         score += 40
     if "1080p" in tokens:
@@ -917,10 +931,9 @@ def codec_gate(path, anime, max_seconds=None, min_height=None):
         for stream in audios
     }
     tags.discard("")
-    if tags and not (tags & {"eng", "en", "und"}):
-        # Every track carries a language and none of them is English: a dub
-        # the panel would play in Russian or Ukrainian. Untagged releases keep
-        # the benefit of the doubt and fall through.
+    if tags and not (tags & {"eng", "en"}):
+        # Every track carries a language and none of them is English. This
+        # includes an und-only pack: unknown is not proof of English.
         return False
     tagged = [
         stream

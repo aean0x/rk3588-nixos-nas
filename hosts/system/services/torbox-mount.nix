@@ -52,6 +52,7 @@ in
         ${pkgs.rclone}/bin/rclone mount torbox: ${mountPoint} \
           --config ${conf} \
           --read-only \
+          --allow-other \
           --vfs-cache-mode full \
           --cache-dir ${cacheDir} \
           --vfs-cache-max-size 60G \
