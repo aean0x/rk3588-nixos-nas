@@ -13,7 +13,7 @@ IP=$(grep -oP 'address\s*=\s*"\K[^"]+' "${REPO_ROOT}/settings.nix")
 DESC=$(grep -oP 'description\s*=\s*"\K[^"]+' "${REPO_ROOT}/settings.nix")
 SETUP_PASS=$(grep -oP 'setupPassword\s*=\s*"\K[^"]+' "${REPO_ROOT}/settings.nix")
 ROUTER_MODE=$(grep -oP 'enableRouter\s*=\s*\K\w+' "${REPO_ROOT}/settings.nix")
-ROUTER_LAN_IP=$(grep -oP 'lanAddress\s*=\s*"\K[^"]+' "${REPO_ROOT}/hosts/system/services/router.nix" 2>/dev/null || true)
+ROUTER_LAN_IP=$(grep -oP 'lanAddress\s*=\s*"\K[^"]+' "${REPO_ROOT}/modules/services/router.nix" 2>/dev/null || true)
 
 TARGET="${ADMIN}@${HOST}.local"
 
@@ -119,7 +119,7 @@ build_system() {
     info "Building NixOS configuration for ${HOST}..."
     info "This may take a while (cross-compiling or emulating aarch64)..."
     echo ""
-    # Ryzen 7900 12c/24t ~30GiB: several aarch64 packages in flight, but
+    # 12c/24t ~30GiB workstation: several aarch64 packages in flight, but
     # cap per-drv cores so one LLVM does not spawn 24 cc1plus. --keep-going
     # lets LLVM finish if a leaf (bun, ncdu, …) dies.
     local jobs="${NIX_MAX_JOBS:-8}"

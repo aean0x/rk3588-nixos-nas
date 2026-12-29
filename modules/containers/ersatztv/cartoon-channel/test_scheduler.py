@@ -3,7 +3,7 @@
 
 Run on the workstation with:
   nix --extra-experimental-features "nix-command flakes" shell nixpkgs#python3 --command \
-    python3 hosts/system/containers/ersatztv/cartoon-channel/test_scheduler.py
+    python3 modules/containers/ersatztv/cartoon-channel/test_scheduler.py
 """
 
 import csv

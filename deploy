@@ -107,7 +107,7 @@ case "$CMD" in
         check_ssh
         info "Soft-reset Hermes state (preserves gbrain ~/.bun + ~/brain)..."
         scp ${SSH_OPTS} \
-            "${REPO_ROOT}/hosts/system/hermes/scripts/clean-hermes-state.sh" \
+            "${REPO_ROOT}/hosts/rocknas/hermes/scripts/clean-hermes-state.sh" \
             "$TARGET:/tmp/"
         ssh -t ${SSH_OPTS} "$TARGET" \
             "sudo bash /tmp/clean-hermes-state.sh"

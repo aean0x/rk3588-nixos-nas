@@ -1,5 +1,4 @@
 # Docker engine, storage config, unified container refresh
-# Container modules live in ./containers/
 {
   config,
   lib,
@@ -15,17 +14,6 @@ let
   uniqueImages = lib.unique containerImages;
 in
 {
-  imports = [
-    ./containers/home-assistant.nix
-    # ./containers/filebrowser.nix  # replaced by NFS/SMB Files shares (services/filesharing.nix)
-    # ./containers/teamspeak.nix
-    ./containers/crowdsec.nix
-    # ./containers/comet.nix  # Stremio addon decommissioned (comet + comet-postgres)
-    # torbox-media-center removed — FUSE index idled ~1.5GiB; local /media share instead
-    ./containers/ersatztv.nix
-    ./containers/rdtclient.nix # TorBox debrid client (qBittorrent API for Sonarr/Radarr)
-  ];
-
   # ===================
   # Docker Engine
   # ===================

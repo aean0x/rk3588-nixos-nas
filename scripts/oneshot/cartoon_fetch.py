@@ -80,7 +80,7 @@ MAX_CANDIDATE_GROUPS = 5
 MIN_TORRENT_SIZE = 200 * MIB
 MAX_TORRENT_SIZE = 150 * GIB
 TERMINAL = {"cloud", "done", "failed", "skipped_space"}
-# Sony BRAVIA 7 (XR70) panel decodes 8-bit H.264 and Main/Main10 HEVC in
+# Target smart TV panel decodes 8-bit H.264 and Main/Main10 HEVC in
 # 4:2:0 only. Hi10P and 4:2:2/4:4:4 would need a transcode the channel refuses.
 TV_H264_PIX_FMTS = {"yuv420p", "yuvj420p"}
 TV_HEVC_PIX_FMTS = {"yuv420p", "yuv420p10le"}

@@ -129,7 +129,7 @@ in
       );
       default = { };
       example = {
-        "192.168.1.200:8409" = {
+        "192.0.2.10:8409" = {
           upstream = 8410;
           stripPrefix = "/iptv";
         };

@@ -10,8 +10,8 @@
 #   https://radarr.<domain>  127.0.0.1:7878
 #   https://rdt.<domain>     127.0.0.1:6500  (see containers/rdtclient.nix)
 #
-# RDT container + TorBox bootstrap live in hosts/system/containers/rdtclient.nix.
-# Docs: hosts/system/services/ARR.md
+# RDT container + TorBox bootstrap live in modules/containers/rdtclient.nix.
+# Docs: modules/services/ARR.md
 {
   config,
   lib,

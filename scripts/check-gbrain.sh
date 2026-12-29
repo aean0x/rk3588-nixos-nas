@@ -2,7 +2,7 @@
 # Static checks: GBrain wiring is MCP + reflex only (no exclusive CLI timers).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-H="$ROOT/hosts/system/hermes"
+H="$ROOT/hosts/rocknas/hermes"
 CONSUMER="$H/default.nix"
 fail=0
 pass() { echo "PASS $*"; }
@@ -31,7 +31,7 @@ if [ -d "$H/prompts" ] || [ -d "$H/reference" ]; then
 else
   pass "no leftover hermes prompts/reference"
 fi
-if grep -q 'hosts/system/hermes/scripts/gbrain-setup' "$ROOT/deploy" \
+if grep -qE 'hosts/(rocknas|system)/hermes/scripts/gbrain-setup' "$ROOT/deploy" \
   || grep -q 'validate-gbrain-integration' "$ROOT/deploy"; then
   fail_ "deploy still copies host-vendored gbrain scripts"
 else

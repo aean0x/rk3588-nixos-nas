@@ -14,8 +14,8 @@ scheduler. There is no ErsatzTV UI and no demo music-video channels 10 and 11.
 | **Cloud tree** | Show/season symlink tree over `/mnt/torbox` | `/var/lib/cartoon-channel/cloud` |
 | **Caddy** | LAN HTTP `:8409` and HTTPS proxy for `tv.<domain>` | `http://<lan>:8409`, `https://tv.<domain>` |
 
-Module: `hosts/system/containers/ersatztv.nix` (imported from `containers.nix`).
-Scheduler code and config: `hosts/system/containers/ersatztv/cartoon-channel/`.
+Module: `modules/containers/ersatztv.nix` (imported from `hosts/rocknas/containers.nix`).
+Scheduler code and config: `modules/containers/ersatztv/cartoon-channel/`.
 
 ```
 /var/lib/cartoon-channel/cloud  →  /media/cloud:ro  ─┐

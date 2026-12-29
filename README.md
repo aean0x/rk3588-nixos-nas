@@ -1,294 +1,252 @@
-_Maintained and actively run by me (aean0x) on a live home server. This is a battle-tested one-stop headless NixOS setup for the Rock 5 ITX board: full operation (including SSH in USB live boot) with zero keyboard or mouse required. My config is modularly imported; comment out anything you don’t want and use the rest as a solid baseline. It all just works. Have fun!_
+_Maintained by aean (`aean0x`). A headless NixOS flake for the ROCK 5 ITX board and companion machines: `flake-parts` structure, per-host and per-user modules, shared service and container modules, SOPS secrets, remote USB/PXE installation, and AI agent orchestration._
 
-# Rock 5 NAS
+# rk3588-nixos-nas
 
-A NixOS flake for the ROCK5 ITX board - fully remote installation, SOPS secrets, Docker containers, and AI agent orchestration.
+A modular NixOS flake built on `flake-parts` for running a headless ROCK 5 ITX NAS (`rocknas`) and easily adding additional hosts or users.
+
+## Repository Layout
+
+```
+.
+├── flake.nix                         # Flake inputs + flake-parts entrypoint
+├── flake/                            # Flake-parts wiring
+│   ├── default.nix                   # Supported systems, shared args, imports
+│   ├── overlays.nix                  # Shared nixpkgs overlays (stable, bun, ncdu)
+│   ├── hosts.nix                     # mkHost & mkInstallers helpers, nixosConfigurations, nixosModules
+│   ├── packages.nix                  # Workstation installer packages (.#iso, .#netboot)
+│   └── devshell.nix                  # Workstation dev shell (nix develop)
+├── settings.nix                      # Eval-time site configuration (sole copy of live values)
+├── shell.nix                         # Legacy nix-shell wrapper
+├── deploy                            # Remote management CLI (sources scripts/common.sh)
+├── hosts/                            # Per-host configurations
+│   └── rocknas/                      # ROCK 5 ITX NAS host
+│       ├── default.nix               # Host entrypoint (imports core, users, services, containers)
+│       ├── hardware-configuration.nix
+│       ├── partitions.nix            # Root/EFI mounts, swapfile, btrfs /media
+│       ├── services.nix              # Enabled native service switchboard
+│       ├── containers.nix            # Enabled Docker container switchboard
+│       └── hermes/                   # Host Hermes Agent (hermes-pnp) consumer & modules
+├── users/                            # Per-user configurations
+│   └── admin/
+│       ├── default.nix               # Installed-system admin user, groups, SSH keys, git config
+│       └── installer.nix             # Installer-image admin user (fallback setup password)
+├── modules/                          # Shared reusable NixOS modules (also exported as nixosModules)
+│   ├── core/                         # base.nix, packages.nix, tasks.nix, installer.nix, device-scripts.nix
+│   ├── services/                     # Native services (adguard, attic, caddy, cloudflared, cockpit, filesharing, pumpkin, router, tailscale, torbox-mount, …)
+│   └── containers/                   # Docker engine (engine.nix) + container stacks (home-assistant, crowdsec, ersatztv, rdtclient, …)
+├── secrets/                          # SOPS encrypted secrets (sops.nix, secrets.yaml, .sops.yaml, encrypt/decrypt)
+└── scripts/                          # Workstation build, netboot, install, tunnel, and alignment check scripts
+```
+
+## Adding a Machine (Host)
+
+1. **Create a host directory** under `hosts/<hostname>/`:
+   - `hosts/<hostname>/hardware-configuration.nix` — hardware, kernel, and initrd modules for the machine.
+   - `hosts/<hostname>/partitions.nix` — filesystems and swap for the machine.
+   - `hosts/<hostname>/services.nix` — import desired modules from `../../modules/services/*`.
+   - `hosts/<hostname>/containers.nix` — import `../../modules/containers/engine.nix` plus desired `../../modules/containers/*`.
+   - `hosts/<hostname>/default.nix` — import the shared core modules (`../../modules/core/{base,packages,tasks}.nix`), host files (`./partitions.nix`, `./services.nix`, `./containers.nix`), and users (`../../users/admin`, etc.), plus any host-specific bootloader or hardware config.
+   - Optional: `hosts/<hostname>/settings.nix` if the machine has its own eval-time settings attrset (hostname, network, timezone, architecture).
+
+2. **Register the host in `flake/hosts.nix`**:
+   ```nix
+   flake.nixosConfigurations =
+     {
+       ${settings.hostName} = mkHost {
+         hostDir = ../hosts/rocknas;
+         hostSettings = settings;
+       };
+       my-new-host = mkHost {
+         hostDir = ../hosts/my-new-host;
+         hostSettings = import ../hosts/my-new-host/settings.nix;
+         system = "x86_64-linux"; # or hostSettings.targetSystem
+       };
+     }
+     // mkInstallers {
+       hostDir = ../hosts/rocknas;
+       hostSettings = settings;
+     };
+   ```
+   Call `mkInstallers` for the new host too if you want `<hostname>-ISO` and `<hostname>-netboot` installer configurations.
+
+3. **Stage and evaluate**:
+   ```bash
+   git add hosts/my-new-host flake/hosts.nix
+   nix eval --raw .#nixosConfigurations.my-new-host.config.system.build.toplevel.drvPath
+   ```
+
+## Adding a User
+
+1. **Create a user module** at `users/<username>/default.nix`:
+   ```nix
+   { config, ... }:
+   {
+     users.users.<username> = {
+       isNormalUser = true;
+       description = "<username>";
+       hashedPasswordFile = config.sops.secrets.<username>_hashedPassword.path;
+       extraGroups = [ "wheel" "media" ];
+       openssh.authorizedKeys.keys = [
+         "ssh-ed25519 AAAA... <username>@workstation"
+       ];
+     };
+   }
+   ```
+   If the user has a SOPS password secret, declare `<username>_hashedPassword = { };` in `secrets/sops.nix` and add the hashed value via `./secrets/decrypt` and `./secrets/encrypt`.
+
+2. **Import the user on target host(s)** in `hosts/<hostname>/default.nix`:
+   ```nix
+   imports = [
+     # ...
+     ../../users/admin
+     ../../users/<username>
+   ];
+   ```
+
+3. **Stage and evaluate**:
+   ```bash
+   git add users/<username> hosts/<hostname>/default.nix
+   nix eval --raw .#nixosConfigurations.<hostname>.config.system.build.toplevel.drvPath
+   ```
+
+## Building and Evaluating
+
+Flakes evaluate tracked files in the git index only — stage new or edited files with `git add` before running `nix eval` or `nix build`.
+
+### Development Shell
+
+```bash
+nix develop        # flake devShells.default (age, sops, statix, dnsmasq, python3, …)
+# or legacy:
+nix-shell
+```
+
+### Inspect Flake Outputs
+
+```bash
+nix flake show --no-write-lock-file
+```
+
+### Evaluate Derivations (No Build or Activation)
+
+```bash
+# Installed host toplevel
+nix eval --raw .#nixosConfigurations.rocknas.config.system.build.toplevel.drvPath
+
+# Installer configurations
+nix eval --raw .#nixosConfigurations.rocknas-ISO.config.system.build.toplevel.drvPath
+nix eval --raw .#nixosConfigurations.rocknas-netboot.config.system.build.toplevel.drvPath
+
+# Installer image packages (x86_64-linux workstation)
+nix eval --raw .#packages.x86_64-linux.iso.drvPath
+nix eval --raw .#packages.x86_64-linux.netboot.drvPath
+```
+
+### Build Locally (No Activation)
+
+```bash
+# Build system toplevel closure (requires aarch64 binfmt/qemu or remote aarch64 builder)
+nix build .#nixosConfigurations.rocknas.config.system.build.toplevel
+
+# Build cross-compiled USB ISO or PXE netboot artifacts on x86_64-linux
+nix build .#iso
+nix build .#netboot
+```
+
+### Lint and Structural Checks (CI Parity)
+
+```bash
+nix run nixpkgs#statix -- check .
+bash scripts/check-alignment.sh
+bash scripts/check-gbrain.sh
+bash scripts/check-tools.sh
+python3 modules/containers/ersatztv/cartoon-channel/test_scheduler.py
+```
 
 ## Prerequisites
 
-- A Linux system with Nix installed
-- aarch64-linux build support (binfmt/qemu or remote builder)
-- Git
-- SSH key pair
+- Linux workstation with Nix (flakes enabled)
+- `aarch64-linux` build support (`boot.binfmt.emulatedSystems = [ "aarch64-linux" ]` or remote builder) for live system builds; ISO and netboot cross-compile from `x86_64-linux`
+- Git and an SSH key pair
 
-## Initial Setup
+## Initial Setup (Forking for Your Own Hardware)
 
 1. **Fork and Clone**
    ```bash
-   git clone https://github.com/YOUR_USERNAME/rock-5-nas.git
-   cd rock-5-nas
+   git clone https://github.com/YOUR_USERNAME/rk3588-nixos-nas.git
+   cd rk3588-nixos-nas
    ```
 
 2. **Generate SSH Key** (if needed)
    ```bash
-   ssh-keygen -t ed25519 -C "your_email@example.com"
+   ssh-keygen -t ed25519 -C "you@example.com"
    cat ~/.ssh/id_ed25519.pub
    ```
 
 3. **Configure Settings**
 
-   Edit `settings.nix`:
-   - `repoUrl` - Your fork (e.g., `"your-username/rock-5-nas"`)
-   - `hostName` - System hostname (default: `rock-5-nas`)
-   - `adminUser` - Your username
-   - `sshPubKeys` - Your SSH public key(s)
-   - `network` - Static IP, gateway, DNS for your LAN
-   - `domain` - Public domain for HTTPS subdomains (e.g., `"example.io"`)
-   - `timeZone` - Your timezone
+   Edit `settings.nix` (the single eval-time site config file):
+   - `repoUrl` — Your fork (e.g., `"YOUR_USERNAME/rk3588-nixos-nas"`)
+   - `hostName` — System hostname (e.g., `"rocknas"`)
+   - `adminUser` — Admin username
+   - `sshPubKeys` — Your SSH public key(s)
+   - `network` — Static IP, prefix length, gateway, and DNS resolvers for your LAN
+   - `domain` — Public domain for HTTPS subdomains (e.g., `"example.io"`)
+   - `timeZone` — Your timezone
 
 4. **Configure Secrets**
 
-   Secrets are encrypted with SOPS and safe to commit publicly:
+   Secrets are encrypted with SOPS (`age`) in `secrets/secrets.yaml`:
    ```bash
    cd secrets
    ./encrypt
    ```
-   This generates an age encryption key, opens `secrets.yaml.work` in nano, and encrypts on save.
+   See `secrets/secrets.yaml.example` for required and per-service secret keys (`user_hashedPassword`, `tailscale_authKey`, service tokens). Each module references its secrets via `config.sops.secrets.*`.
 
-   Required values (see `secrets.yaml.example`):
-   - `user_hashedPassword` - Generate with `mkpasswd -m SHA-512`
-   - `tailscale_authKey` - From [Tailscale admin](https://login.tailscale.com/admin/settings/keys)
+## Bootloader Configuration (ROCK 5 ITX)
 
-   Additional secrets are required per-service. Each service module references its secrets via `config.sops.secrets.*` - check the module file for what's needed.
+Flash EDK2 UEFI firmware before installing:
 
-5. **Commit and Push**
-   ```bash
-   git add .
-   git commit -m "Initial configuration"
-   git push
-   ```
-
-## Bootloader Configuration
-
-Flash the EDK2 UEFI firmware before installing.
-
-1. **Download Required Files**
-   - [rk3588_spl_loader_v1.15.113.bin](https://dl.radxa.com/rock5/sw/images/loader/rk3588_spl_loader_v1.15.113.bin)
-   - [rock-5-itx_UEFI_Release](https://github.com/edk2-porting/edk2-rk3588/releases/) (select "rock-5-itx")
-
-2. **Flash the Bootloader**
+1. Download [rk3588_spl_loader_v1.15.113.bin](https://dl.radxa.com/rock5/sw/images/loader/rk3588_spl_loader_v1.15.113.bin) and the `rock-5-itx` image from [edk2-rk3588 releases](https://github.com/edk2-porting/edk2-rk3588/releases/).
+2. Flash via `rkdeveloptool`:
    ```bash
    nix-shell -p rkdeveloptool
    sudo rkdeveloptool db rk3588_spl_loader_v1.15.113.bin
    sudo rkdeveloptool wl 0 rock-5-itx_UEFI_Release_vX.XX.X.img
    sudo rkdeveloptool rd
    ```
-
-3. **Configure UEFI Settings**
-   - Press `Escape` during boot to enter UEFI settings
-   - Navigate to `ACPI / Device Tree`
-   - Enable `Support DTB override & overlays`
+3. In UEFI settings (`Escape` at boot), navigate to `ACPI / Device Tree` and enable `Support DTB override & overlays`.
 
 ## Installation
 
-Two options to boot the installer:
-
-### Option A: USB ISO
-
-1. Build the ISO:
-   ```bash
-   ./deploy build-iso
-   ```
-2. Write to USB (the script offers to do this automatically)
-3. Boot from USB on your ROCK5 ITX
-
-### Option B: PXE Netboot
-
-No USB drive needed - boots over ethernet from your workstation.
-
-1. Build the netboot images:
-   ```bash
-   ./deploy build-netboot
-   ```
-2. Start the PXE server:
-   ```bash
-   ./deploy netboot
-   ```
-   Choose **LAN mode** (device on same network) or **Direct mode** (ethernet cable between workstation and device).
-3. On the Rock 5 ITX: power on, press Escape, Boot Manager > UEFI PXE IPv4
-
-### Install
-
-Once the device is booted (ISO or netboot) and on the network:
+Boot the installer via USB ISO (`./deploy build-iso`) or PXE netboot (`./deploy build-netboot` then `./deploy netboot`), then run:
 
 ```bash
 ./deploy install
 ```
 
-This will:
-- SSH into the device (tries mDNS, static IP, or prompts for manual IP)
-- Partition the target disk (GPT: 512M EFI + ext4 root)
-- Copy the configuration and SOPS key
-- Run `nixos-install`
-
-Reboot the device and it's ready.
+This connects over SSH, partitions the target disk (512M EFI + ext4 root), copies the flake and SOPS age key, and runs `nixos-install --flake /mnt/etc/nixos#<hostName>`.
 
 ## System Management
 
-All management is done via `./deploy <command>`:
+Day-to-day remote operations run through `./deploy <command>` (workstation build + push is recommended for low-RAM SBCs):
 
-```
-Connection:
-  ssh                  Interactive SSH
-  help                 Show on-device commands
+- **Connection**: `ssh`, `help`
+- **Workstation build/deploy**: `remote-build`, `remote-dry`, `remote-test`, `remote-switch`, `remote-boot`, `remote-upgrade`
+- **On-device lifecycle**: `switch`, `upgrade`, `boot`, `try`, `rollback`, `cleanup`, `build-log`, `system-info`
+- **Services & troubleshooting**: `hermes <cmd>`, `onedrive-sync`, `validate-gbrain`, `gbrain-setup`, `docker-ps`, `docker-stats`, `docker-restart`, `logs <container>`, `journal [unit]`, `<container> [cmd]`
 
-First-time setup:
-  build-iso            Build bootable ISO image
-  build-netboot        Build netboot images
-  netboot              Start PXE server (builds if needed)
-  install              Remote install (boot ISO/netboot first)
+## Services and Containers
 
-On-device lifecycle (runs on device via SSH):
-  switch               Fetch latest config, rebuild, activate now
-  upgrade              Same as switch + update nixpkgs/inputs + refresh containers
-  boot                 Fetch latest config, rebuild, activate on reboot
-  try                  Fetch latest config, rebuild, activate temporarily
-  rollback             Roll back to previous system generation
-  cleanup              Garbage collect and optimize store
-  build-log            View last build log
-  system-info          Show system status and disk usage
+- **Native services** live in `modules/services/` and are toggled per host in `hosts/<host>/services.nix` (Tailscale, Caddy DNS-01 HTTPS, AdGuard Home, Attic binary cache, Cockpit, Filesharing NFS+SMB, Pumpkin Minecraft, TorBox mount, optional Router / Cloudflare Tunnel).
+- **Docker containers** live in `modules/containers/` with shared engine/refresh plumbing in `modules/containers/engine.nix`, toggled per host in `hosts/<host>/containers.nix` (Home Assistant + Matter + OTBR, CrowdSec, ErsatzTV LAN IPTV, RDT-Client).
+- **Hermes Agent** consumer and site policy live in `hosts/rocknas/hermes/` (documented in `hosts/rocknas/hermes/AGENTS.md`).
 
-Workstation remote-build (recommended for low-memory devices):
-  remote-switch        Build on workstation, push closure, activate now
-  remote-upgrade       Update flake inputs, build, push, activate + refresh containers
-  remote-boot          Build on workstation, push, activate on reboot
-  remote-try           Build on workstation, push, activate temporarily
-  remote-dry           Build on workstation, dry run (no activation)
-  remote-build         Build on workstation only (no push)
-
-Services:
-  onedrive-sync        Trigger OneDrive sync now
-
-Troubleshooting:
-  docker-ps            List containers
-  docker-stats         One-shot resource snapshot
-  docker-restart       Restart all (or named) containers
-  logs <container>     Tail container logs
-  journal [unit]       Tail system logs
-```
-
-### Container Exec
-
-Any running container name can be used as a command:
-```bash
-./deploy home-assistant              # Shell into container
-./deploy home-assistant cat /config  # Run a command
-./deploy docker-ps                   # List running containers
-```
-
-Container wrappers are auto-generated from the declared container set - no manual registration needed.
-
-### Switch vs Upgrade
-
-- **switch** / **remote-switch** - Fetch latest config commit, rebuild with existing `flake.lock` inputs. Fast, no network pulls beyond config.
-- **upgrade** / **remote-upgrade** - Same as switch + update nixpkgs and flake inputs + pull latest Docker images and restart containers. Use when you want the full stack updated.
-
-### Editing Secrets
-
-On your workstation:
-```bash
-cd secrets
-./decrypt          # Decrypt to secrets.yaml.work
-nano secrets.yaml.work
-./encrypt          # Re-encrypt changes
-```
-Commit, push, and `switch` to apply.
-
-## Services
-
-Services are toggled by uncommenting imports in `hosts/system/services.nix`:
+### Exposing a Service (LAN + Public)
 
 ```nix
-imports = [
-  ./services/tailscale.nix      # Tailscale VPN
-  ./services/caddy.nix          # LAN reverse proxy (Cloudflare DNS-01 HTTPS)
-  ./services/cloudflare.nix     # Apex DDNS
-  ./services/cloudflared.nix    # Public HTTPS via Cloudflare Tunnel (CGNAT)
-  ./services/adguard.nix        # AdGuard Home DNS
-  ./services/pumpkin.nix        # Pumpkin Minecraft (Java TCP 25565)
-  # ./services/remote-desktop.nix # XFCE + xrdp
-  # ./services/cockpit.nix
-  # ./services/arr-suite.nix
-  # ./services/transmission.nix
-];
+services.caddy.proxyServices."app.${settings.domain}" = 8080;            # LAN HTTPS (DNS-01)
+services.cloudflareTunnel.proxyServices."app.${settings.domain}" = 8080; # Public HTTPS (CGNAT)
 ```
 
-Docker containers are imported separately via `containers.nix`:
-- **Home Assistant** + Matter Server + OpenThread Border Router
-- **Files (NFS+SMB)** - native `services/filesharing.nix` (FileBrowser container disabled)
-- **Comet** - Optional Stremio addon (`containers/comet.nix`, currently disabled)
-- **ErsatzTV** - LAN IPTV (`tv.<domain>`, M3U `:8409`); see `hosts/system/containers/IPTV.md`
-
-### Exposing a service (LAN + public)
-
-```nix
-# In the service module:
-services.caddy.proxyServices."app.${settings.domain}" = 8080;              # LAN
-services.cloudflareTunnel.proxyServices."app.${settings.domain}" = 8080;   # public (CGNAT)
-```
-
-- **Caddy** — LAN HTTPS (`externalHosts` optional: skip LAN IP guard).
-- **Cloudflare Tunnel** — public HTTPS when behind CGNAT (Starlink). Outbound only; orange-cloud + open ports do not work.
-
-One-time tunnel bootstrap (API token needs `Zone.DNS:Edit` + `Account.Cloudflare Tunnel:Edit`):
-
-```bash
-./scripts/setup-cloudflare-tunnel.sh   # credentials + tunnel id + DNS CNAMEs
-./deploy remote-test
-```
-
-Re-run the script after adding new `cloudflareTunnel.proxyServices` hostnames (syncs DNS from the flake).
-
-### Pumpkin (Minecraft)
-
-Rust server, native via `services/pumpkin.nix`. The NixOS module is `services.pumpkin` from the root nixpkgs pin. The binary comes from the `nixpkgs-pumpkin` pin: the root pin's aarch64 build crashes `rustc`, and that older pin has a cached aarch64 binary of the same version.
-Upstream Pumpkin's own flake builds the binary only. It does not export a NixOS module.
-
-- Java: `minecraft.<domain>:25565` TCP. Not Caddy, not the Cloudflare tunnel.
-  LAN DNS is the AdGuard `*.<domain>` rewrite. Tailscale uses the grey-cloud wildcard.
-- Bedrock (UDP 19132), RCON, whitelist, proxy, and the rest of `pumpkin.toml` are
-  commented in `services/pumpkin.nix`. Remove the leading `#` to set one.
-- `pumpkin.toml` is rewritten on every start. `whitelist.json` is seeded only when missing.
-- World: `/var/lib/pumpkin`. Memory cap 2G. AdGuard and Home Assistant still win.
-- Telemetry is off. There is no stdin FIFO. Logs: `journalctl -u pumpkin`.
-- The old Paper and BTA modules are removed. Nix does not delete `/var/lib/minecraft`
-  or `/var/lib/bta-server`.
-
-### OneDrive Sync
-
-Bidirectional sync between OneDrive and the Hermes workspace via rclone. Runs every 15 minutes as the `hermes` user (rclone config via systemd LoadCredential). Syncs `Shared` and `Documents` folders into `workspace/onedrive/`. Trigger manually with `./deploy onedrive-sync`.
-
-### Comet (Stremio Addon) — disabled
-
-Module is present but **not imported** (decommissioned to free RAM). To re-enable:
-
-1. Add `comet_admin_dashboard_password` (and `torbox_api_key` if using TorBox) to secrets and re-encrypt.
-2. Uncomment `./containers/comet.nix` in `hosts/system/containers.nix`.
-3. `./deploy remote-switch`
-4. Open `https://comet.<domain>/configure` (and `/admin`).
-
-State dirs (if recreated): `/var/lib/comet`, `/var/lib/comet-postgres`.  
-Cleanup after disable: `scripts/oneshot/cleanup-comet.sh` on the NAS.
-
-### TorBox + ErsatzTV (LAN IPTV)
-
-Zero-storage virtual library from TorBox (FUSE) + ErsatzTV channel scheduler. Management brief: **`hosts/system/containers/IPTV.md`**.
-
-- UI: `http://<lan-address>:8409` or `https://tv.<domain>`
-- Playlist: `http://<lan-address>:8409/iptv/channels.m3u`
-- Secret: existing SOPS `torbox_api_key` (shared with Comet)
-
-## Notable Features
-
-- **Fully Remote Install** - Boot via USB or PXE netboot, `./deploy install` does everything over SSH
-- **PXE Netboot** - No USB needed. Direct-connect mode for setups without a shared LAN
-- **ZFS Support** - Auto-scrub, snapshots, and trim enabled by default
-- **mDNS** - System broadcasts `hostname.local` for easy discovery
-- **Remote Flake** - On-device rebuilds fetch directly from GitHub
-- **Cross-compilation** - Builds on x86_64 for aarch64 target
-- **Auto-derived container exec** - Container shortcuts generated from config
-- **SOPS Secrets** - Encrypted at rest, decrypted at boot, safe to commit publicly
-- **Caddy + Cloudflare HTTPS** - Automatic TLS via DNS-01, subdomains declared per-service
-- **Container Refresh** - Weekly timer pulls latest images; `upgrade`/`remote-upgrade` triggers it on demand
-- **OneDrive Integration** - Bidirectional sync into Hermes workspace on a 15-minute timer
-- **Auto-upgrade** - Weekly unattended rebuild (Sunday 3AM) with automatic reboot if needed
+Bootstrap or resync Cloudflare Tunnel DNS records with `./scripts/setup-cloudflare-tunnel.sh`.

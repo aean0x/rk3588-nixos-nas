@@ -11,7 +11,7 @@
   adminUser = "user";
   setupPassword = "nixos"; # Temp password for ISO SSH access
 
-  # Site commit identity. Wired in hosts/system/default.nix.
+  # Site commit identity. Wired in users/admin/default.nix.
   # github.com HTTPS PAT helper is hermes-pnp (credential.helper).
   programs.git = {
     enable = true;
@@ -61,7 +61,7 @@
     # Host /etc/resolv.conf. Prefer on-box AdGuard via loopback so hermes/cron
     # get AGH's real cache (sub-ms hits). Public only as last-resort if AGH is
     # mid-restart — glibc fails over on timeout, not on successful block answers.
-    # Do NOT point AGH upstream at these (loop). See hosts/system/services/adguard.nix.
+    # Do NOT point AGH upstream at these (loop). See modules/services/adguard.nix.
     hostNameservers = [
       "127.0.0.1"
       "1.1.1.1"
@@ -97,4 +97,25 @@
   # purpose: DeepSeek's thinking mode spends maxTokens on reasoning, so dense
   # pages truncate at every cap and the phase re-bills them forever.
   gbrainChatModel = "openrouter:qwen/qwen3-235b-a22b-2507";
+
+  # Telegram DM topics for Hermes gateway (threaded mode).
+  telegramDmTopics = [
+    {
+      chat_id = 7565307130;
+      topics = [
+        {
+          name = "Updates";
+          thread_id = 8417;
+        }
+        {
+          name = "Feeds";
+          thread_id = 8408;
+        }
+        {
+          name = "Alerts";
+          thread_id = 8410;
+        }
+      ];
+    }
+  ];
 }

@@ -7,7 +7,7 @@ Site numbers and day-2 commands (model pins, RAM table, secret inventory, bootst
 ## Layout
 
 ```
-hosts/system/hermes/
+hosts/rocknas/hermes/
 ├── default.nix          # hermesPnP + official settings + Caddy/tunnel
 ├── runtime.nix          # RAM caps + hermes-admin + sudo CLI + reclaim timer
 ├── modules/
@@ -23,7 +23,7 @@ hosts/system/hermes/
 └── BOOTSTRAP.md
 ```
 
-Site git author is `settings.programs.git` (wired in `hosts/system/default.nix`). The github.com PAT helper is hermes-pnp.
+Site git author is `settings.programs.git` (wired in `users/admin/default.nix`). The github.com PAT helper is hermes-pnp.
 
 ## Runtime shape
 

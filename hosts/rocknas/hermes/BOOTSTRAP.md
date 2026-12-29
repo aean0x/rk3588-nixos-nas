@@ -10,7 +10,7 @@ embeddings via OpenRouter (`gbrain.embeddingModel`).
 ```bash
 cd secrets && ./decrypt   # set openrouter_api_key, firecrawl_api_key, …
 ./encrypt
-git add hosts/system/hermes secrets
+git add hosts/rocknas/hermes secrets
 ./deploy remote-switch    # or remote-test first
 ```
 
@@ -82,7 +82,7 @@ PGLite “WASM Aborted”: stop stack, pkill orphans, restart `gbrain-mcp-http`.
 
 ```bash
 hermes-browser-status
-sudo -u hermes hermes-browser-import-cookies /var/lib/hermes/browser-cookies/ra-axs.json
+sudo -u hermes hermes-browser-import-cookies /var/lib/hermes/browser-cookies/<site>.json
 ```
 
 Phone captcha: agent sends `HERMES_BROWSER_GATE_URL` (Tailscale/LAN).

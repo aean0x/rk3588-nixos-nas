@@ -7,6 +7,10 @@
   ...
 }:
 {
+  imports = [
+    ../../users/admin/installer.nix
+  ];
+
   boot.supportedFilesystems = lib.mkForce [
     "ext4"
     "vfat"
@@ -35,16 +39,6 @@
     publish.enable = true;
     publish.addresses = true;
   };
-
-  # Admin user with SSH keys + fallback password
-  users.users.${settings.adminUser} = {
-    isNormalUser = true;
-    extraGroups = [ "wheel" ];
-    password = settings.setupPassword;
-    openssh.authorizedKeys.keys = settings.sshPubKeys;
-  };
-
-  security.sudo.wheelNeedsPassword = false;
 
   # Useful for remote install
   environment.systemPackages = with pkgs; [
