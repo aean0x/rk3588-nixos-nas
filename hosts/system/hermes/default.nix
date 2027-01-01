@@ -89,6 +89,20 @@ in
       "refusal-advice"
     ];
 
+    # Official catalog platform plugin. Upstream moved Home Assistant out of
+    # core, and security.allow_lazy_installs = false stops the left-core
+    # migration from fetching it, so the platform (and its ha_* toolset) stays
+    # off and the event filter in platforms.homeassistant.extra has nothing to
+    # deliver. Install it from the catalog here. hermes-pnp's mkDefault list is
+    # git-hook, secret-handoff and gbrain-retrieval-reflex, so an explicit list
+    # must carry all four.
+    catalogInstall = [
+      "git-hook"
+      "secret-handoff"
+      "gbrain-retrieval-reflex"
+      "homeassistant"
+    ];
+
     toolbox.extraPackages = [ pkgs.sops ];
 
     mcpProxy.enable = true;
